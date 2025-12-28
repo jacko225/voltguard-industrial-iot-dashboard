@@ -1,0 +1,301 @@
+// =============================================================================
+// VOLTGUARD - GLOBAL STYLES
+// =============================================================================
+//
+// Thème : Industrial Cyber-Dark
+// Inspiré des interfaces GTC (Gestion Technique Centralisée)
+//
+// Les couleurs ne sont pas choisies au hasard:
+// - Jaune ($color-power) = Énergie électrique
+// - Vert/Rouge = Standards industriels universels
+// - Fond sombre = Environnement salle de contrôle
+//
+// =============================================================================
+
+@import 'variables';
+@import 'mixins';
+
+// =============================================================================
+// RESET & BASE
+// =============================================================================
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: $font-family-base;
+  font-size: $font-size-base;
+  line-height: 1.5;
+  color: $slate-100;
+  background-color: $slate-900;
+  min-height: 100vh;
+}
+
+// =============================================================================
+// TYPOGRAPHY
+// =============================================================================
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: $font-weight-semibold;
+  line-height: 1.2;
+  color: $slate-100;
+}
+
+h1 { font-size: $font-size-3xl; }
+h2 { font-size: $font-size-2xl; }
+h3 { font-size: $font-size-xl; }
+h4 { font-size: $font-size-lg; }
+
+p {
+  color: $slate-300;
+}
+
+a {
+  color: $blue-400;
+  text-decoration: none;
+  transition: color $transition-fast;
+
+  &:hover {
+    color: $blue-500;
+  }
+}
+
+code {
+  font-family: $font-family-mono;
+  font-size: $font-size-sm;
+  background-color: $slate-800;
+  padding: $spacing-1 $spacing-2;
+  border-radius: $border-radius-sm;
+}
+
+// =============================================================================
+// FORMS
+// =============================================================================
+
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+// =============================================================================
+// UTILITY CLASSES
+// =============================================================================
+
+// Status colors
+.status-secure {
+  color: $green-400;
+  background-color: $green-900;
+}
+
+.status-warning {
+  color: $yellow-400;
+  background-color: $yellow-900;
+}
+
+.status-critical {
+  color: $red-400;
+  background-color: $red-900;
+}
+
+// Glow effects (LED style)
+.glow-green {
+  box-shadow: $glow-green;
+}
+
+.glow-yellow {
+  box-shadow: $glow-yellow;
+}
+
+.glow-red {
+  box-shadow: $glow-red;
+}
+
+// =============================================================================
+// SCROLLBAR (Style industriel)
+// =============================================================================
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: $slate-800;
+}
+
+::-webkit-scrollbar-thumb {
+  background: $slate-600;
+  border-radius: $border-radius-full;
+
+  &:hover {
+    background: $slate-500;
+  }
+}
+
+// =============================================================================
+// ANIMATIONS
+// =============================================================================
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-pulse {
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-out;
+}
+
+.animate-slide-up {
+  animation: slideUp 0.3s ease-out;
+}
+
+// =============================================================================
+// LOADING SCREEN
+// =============================================================================
+
+.loading-screen {
+  @include flex-center;
+  flex-direction: column;
+  gap: $spacing-4;
+  min-height: 100vh;
+  background: $slate-900;
+  color: $slate-400;
+
+  .loader {
+    width: 48px;
+    height: 48px;
+    border: 3px solid $slate-700;
+    border-top-color: $yellow-400;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+}
+
+// =============================================================================
+// INDUSTRIAL COMPONENTS (Utility classes)
+// =============================================================================
+
+// Effet "écran encastré" style GTC
+.industrial-panel {
+  @include card-base;
+  @include industrial-shadow;
+}
+
+// Valeur numérique style afficheur digital
+.digital-value {
+  @include mono-value;
+  color: $slate-100;
+  font-size: $font-size-2xl;
+}
+
+// Indicateur LED
+.led-indicator {
+  width: 10px;
+  height: 10px;
+  border-radius: $border-radius-full;
+
+  &--green {
+    background: $green-500;
+    @include led-glow-green;
+  }
+
+  &--yellow {
+    background: $yellow-500;
+    @include led-glow-yellow;
+    animation: pulse 2s infinite;
+  }
+
+  &--red {
+    background: $red-500;
+    @include led-glow-red;
+    animation: pulse 1s infinite;
+  }
+}
+
+// Badge de statut
+.status-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-2;
+  padding: $spacing-1 $spacing-3;
+  border-radius: $border-radius-full;
+  font-size: $font-size-xs;
+  font-weight: $font-weight-semibold;
+  text-transform: uppercase;
+
+  &--online {
+    background: rgba($green-500, 0.15);
+    color: $green-400;
+  }
+
+  &--warning {
+    background: rgba($yellow-500, 0.15);
+    color: $yellow-400;
+  }
+
+  &--offline {
+    background: rgba($red-500, 0.15);
+    color: $red-400;
+  }
+}

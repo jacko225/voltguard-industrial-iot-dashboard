@@ -1,0 +1,184 @@
+# =============================================================================
+# VOLTGUARD - NAMESPACE CONFIGURATION
+# Isolation des ressources comme un tableau électrique sectionné
+# =============================================================================
+#
+# Analogie électricien:
+# - Namespace = Tableau divisionnaire dédié à une zone (cuisine, salle de bain)
+# - Chaque namespace est isolé des autres, comme des circuits séparés
+# - Les ressources d'un namespace ne peuvent pas "court-circuiter" un autre
+#
+# Stratégie multi-namespace:
+# - voltguard: Services applicatifs (API, Auth, Analytics, Reports, Frontend)
+# - voltguard-data: Bases de données (PostgreSQL, Redis, TimescaleDB)
+# - voltguard-monitoring: Observabilité (Prometheus, Grafana, Alertmanager)
+# =============================================================================
+
+---
+# Namespace principal pour les services applicatifs
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: voltguard
+  labels:
+    app.kubernetes.io/name: voltguard
+    app.kubernetes.io/part-of: voltguard-platform
+    app.kubernetes.io/managed-by: kubectl
+    # Labels pour les Network Policies
+    environment: production
+    tier: application
+  annotations:
+    # Documentation
+    description: "VoltGuard application services namespace"
+    owner: "devops-team"
+    # Politique de sécurité
+    security.kubernetes.io/enforce: "restricted"
+
+---
+# Namespace pour les bases de données (isolation maximale)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: voltguard-data
+  labels:
+    app.kubernetes.io/name: voltguard-data
+    app.kubernetes.io/part-of: voltguard-platform
+    app.kubernetes.io/managed-by: kubectl
+    environment: production
+    tier: database
+    # Label critique pour Network Policies
+    data-sensitivity: high
+  annotations:
+    description: "VoltGuard data layer - PostgreSQL, Redis, TimescaleDB"
+    owner: "dba-team"
+    security.kubernetes.io/enforce: "restricted"
+    # Backup policy
+    backup.velero.io/backup-volumes: "true"
+
+---
+# Namespace pour le monitoring
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: voltguard-monitoring
+  labels:
+    app.kubernetes.io/name: voltguard-monitoring
+    app.kubernetes.io/part-of: voltguard-platform
+    app.kubernetes.io/managed-by: kubectl
+    environment: production
+    tier: observability
+  annotations:
+    description: "VoltGuard observability stack - Prometheus, Grafana"
+    owner: "sre-team"
+
+---
+# ResourceQuota pour limiter les ressources du namespace principal
+# Évite qu'un service "gourmand" ne consomme toutes les ressources
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: voltguard-quota
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+spec:
+  hard:
+    # Limites globales pour le namespace
+    requests.cpu: "8"           # 8 CPU cores max demandés
+    requests.memory: "16Gi"     # 16 GB RAM max demandés
+    limits.cpu: "16"            # 16 CPU cores max utilisables
+    limits.memory: "32Gi"       # 32 GB RAM max utilisables
+    # Limites sur les objets
+    pods: "50"                  # Max 50 pods
+    services: "20"              # Max 20 services
+    secrets: "50"               # Max 50 secrets
+    configmaps: "50"            # Max 50 configmaps
+    persistentvolumeclaims: "10" # Max 10 PVC
+    # Limites sur les services exposés
+    services.loadbalancers: "2" # Max 2 LoadBalancers
+    services.nodeports: "5"     # Max 5 NodePorts
+
+---
+# ResourceQuota pour le namespace data (plus restrictif)
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: voltguard-data-quota
+  namespace: voltguard-data
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: "16Gi"
+    limits.cpu: "8"
+    limits.memory: "32Gi"
+    pods: "10"
+    persistentvolumeclaims: "10"
+    # Pas de LoadBalancer ni NodePort pour la data layer
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+
+---
+# LimitRange pour définir les valeurs par défaut des containers
+# Si un dev oublie de spécifier les ressources, ces valeurs s'appliquent
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: voltguard-limits
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+spec:
+  limits:
+    # Valeurs par défaut pour les containers
+    - type: Container
+      default:
+        cpu: "500m"        # 0.5 CPU par défaut
+        memory: "512Mi"    # 512 MB par défaut
+      defaultRequest:
+        cpu: "100m"        # Request 0.1 CPU
+        memory: "128Mi"    # Request 128 MB
+      min:
+        cpu: "50m"         # Minimum 0.05 CPU
+        memory: "64Mi"     # Minimum 64 MB
+      max:
+        cpu: "4"           # Maximum 4 CPU par container
+        memory: "8Gi"      # Maximum 8 GB par container
+
+    # Limites pour les PVC
+    - type: PersistentVolumeClaim
+      min:
+        storage: "1Gi"
+      max:
+        storage: "100Gi"
+
+---
+# LimitRange pour le namespace data (plus de ressources pour les DB)
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: voltguard-data-limits
+  namespace: voltguard-data
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: "1"
+        memory: "2Gi"
+      defaultRequest:
+        cpu: "500m"
+        memory: "1Gi"
+      min:
+        cpu: "250m"
+        memory: "512Mi"
+      max:
+        cpu: "8"
+        memory: "16Gi"
+    - type: PersistentVolumeClaim
+      min:
+        storage: "10Gi"
+      max:
+        storage: "500Gi"

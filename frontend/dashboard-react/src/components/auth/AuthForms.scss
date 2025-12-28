@@ -1,0 +1,329 @@
+// =============================================================================
+// VOLTGUARD - AUTH FORMS STYLES
+// =============================================================================
+// Design industriel inspiré des interfaces GTC (Gestion Technique Centralisée)
+// =============================================================================
+
+@import '../../styles/variables';
+
+// =============================================================================
+// CONTAINER
+// =============================================================================
+
+.auth-container {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $spacing-6;
+  position: relative;
+  overflow: hidden;
+}
+
+// =============================================================================
+// CARD
+// =============================================================================
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  background: $slate-800;
+  border: 1px solid $slate-700;
+  border-radius: $border-radius-xl;
+  padding: $spacing-8;
+  position: relative;
+  z-index: 10;
+  box-shadow: $shadow-xl;
+
+  &--register {
+    max-width: 480px;
+  }
+}
+
+// =============================================================================
+// HEADER
+// =============================================================================
+
+.auth-header {
+  text-align: center;
+  margin-bottom: $spacing-8;
+}
+
+.auth-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-2;
+  margin-bottom: $spacing-4;
+
+  .logo-icon {
+    width: 32px;
+    height: 32px;
+    color: $yellow-400;
+    filter: drop-shadow(0 0 8px rgba($yellow-400, 0.5));
+  }
+
+  .logo-text {
+    font-size: $font-size-2xl;
+    font-weight: $font-weight-bold;
+    color: $slate-100;
+    letter-spacing: -0.02em;
+  }
+}
+
+.auth-title {
+  font-size: $font-size-2xl;
+  font-weight: $font-weight-semibold;
+  color: $slate-100;
+  margin-bottom: $spacing-2;
+}
+
+.auth-subtitle {
+  font-size: $font-size-sm;
+  color: $slate-400;
+}
+
+// =============================================================================
+// ERROR ALERT
+// =============================================================================
+
+.auth-error {
+  display: flex;
+  align-items: center;
+  gap: $spacing-2;
+  padding: $spacing-3 $spacing-4;
+  background: $red-900;
+  border: 1px solid rgba($red-500, 0.3);
+  border-radius: $border-radius-lg;
+  color: $red-400;
+  font-size: $font-size-sm;
+  margin-bottom: $spacing-6;
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+// =============================================================================
+// FORM
+// =============================================================================
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-5;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $spacing-4;
+
+  @media (max-width: $breakpoint-sm) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-2;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: $spacing-2;
+    font-size: $font-size-sm;
+    font-weight: $font-weight-medium;
+    color: $slate-300;
+
+    svg {
+      color: $slate-500;
+    }
+  }
+
+  input {
+    width: 100%;
+    padding: $spacing-3 $spacing-4;
+    background: $slate-900;
+    border: 1px solid $slate-700;
+    border-radius: $border-radius-lg;
+    color: $slate-100;
+    font-size: $font-size-base;
+    transition: border-color $transition-fast, box-shadow $transition-fast;
+
+    &::placeholder {
+      color: $slate-500;
+    }
+
+    &:focus {
+      outline: none;
+      border-color: $blue-500;
+      box-shadow: 0 0 0 3px rgba($blue-500, 0.2);
+    }
+  }
+
+  // Error state
+  &.error {
+    input {
+      border-color: $red-500;
+
+      &:focus {
+        box-shadow: 0 0 0 3px rgba($red-500, 0.2);
+      }
+    }
+
+    label svg {
+      color: $red-500;
+    }
+  }
+
+  .error-message {
+    font-size: $font-size-xs;
+    color: $red-400;
+  }
+}
+
+// =============================================================================
+// PASSWORD STRENGTH
+// =============================================================================
+
+.password-strength {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-2;
+  margin-top: $spacing-2;
+}
+
+.password-check {
+  display: flex;
+  align-items: center;
+  gap: $spacing-1;
+  font-size: $font-size-xs;
+  color: $slate-500;
+
+  svg {
+    color: $slate-600;
+  }
+
+  &.valid {
+    color: $green-400;
+
+    svg {
+      color: $green-400;
+    }
+  }
+}
+
+// =============================================================================
+// SUBMIT BUTTON
+// =============================================================================
+
+.auth-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-2;
+  width: 100%;
+  padding: $spacing-3 $spacing-6;
+  background: linear-gradient(135deg, $yellow-500, $orange-500);
+  border: none;
+  border-radius: $border-radius-lg;
+  color: $slate-900;
+  font-size: $font-size-base;
+  font-weight: $font-weight-semibold;
+  cursor: pointer;
+  transition: transform $transition-fast, box-shadow $transition-fast;
+
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba($yellow-500, 0.4);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+// =============================================================================
+// FOOTER
+// =============================================================================
+
+.auth-footer {
+  text-align: center;
+  margin-top: $spacing-6;
+  padding-top: $spacing-6;
+  border-top: 1px solid $slate-700;
+
+  p {
+    font-size: $font-size-sm;
+    color: $slate-400;
+
+    a {
+      color: $yellow-400;
+      font-weight: $font-weight-medium;
+      transition: color $transition-fast;
+
+      &:hover {
+        color: $yellow-500;
+      }
+    }
+  }
+}
+
+// =============================================================================
+// BACKGROUND
+// =============================================================================
+
+.auth-background {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+
+  .grid-pattern {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba($slate-700, 0.3) 1px, transparent 1px),
+      linear-gradient(90deg, rgba($slate-700, 0.3) 1px, transparent 1px);
+    background-size: 50px 50px;
+    opacity: 0.5;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(
+      circle at 30% 20%,
+      rgba($yellow-500, 0.08) 0%,
+      transparent 50%
+    );
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: -50%;
+    right: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(
+      circle at 70% 80%,
+      rgba($blue-500, 0.08) 0%,
+      transparent 50%
+    );
+  }
+}

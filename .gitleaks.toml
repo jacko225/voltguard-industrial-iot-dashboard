@@ -1,0 +1,230 @@
+# =============================================================================
+# VOLTGUARD - GITLEAKS CONFIGURATION
+# Détection de secrets et données sensibles dans le code
+# =============================================================================
+#
+# Gitleaks scanne le repository pour détecter:
+# - Clés API (AWS, GCP, Azure, etc.)
+# - Tokens d'authentification (JWT, OAuth, etc.)
+# - Mots de passe hardcodés
+# - Certificats et clés privées
+# - Données sensibles (PII, secrets métier)
+#
+# 🔌 ANALOGIE ÉLECTRICIEN:
+# Gitleaks est comme un détecteur de fuites de courant (DDR/RCD):
+# - Il détecte les "fuites" de données sensibles
+# - Empêche les "courts-circuits" de sécurité
+# - Protège contre les "électrocutions" (data breaches)
+#
+# 🎯 UTILISATION:
+# - CI/CD: Exécuté automatiquement sur chaque commit
+# - Pre-commit hook: Bloque les commits contenant des secrets
+# - Scan historique: Vérifie tout l'historique Git
+#
+# =============================================================================
+
+title = "VoltGuard Gitleaks Configuration"
+
+# =============================================================================
+# RÈGLES PERSONNALISÉES - Secrets spécifiques à VoltGuard
+# =============================================================================
+
+[[rules]]
+id = "voltguard-api-key"
+description = "VoltGuard API Key detected"
+regex = '''(?i)voltguard[_-]?api[_-]?key\s*[:=]\s*['"]?([a-zA-Z0-9]{32,64})['"]?'''
+tags = ["api-key", "voltguard", "critical"]
+keywords = ["voltguard"]
+
+[[rules]]
+id = "voltguard-jwt-secret"
+description = "VoltGuard JWT Secret detected"
+regex = '''(?i)jwt[_-]?secret\s*[:=]\s*['"]?([a-zA-Z0-9+/=]{32,128})['"]?'''
+tags = ["jwt", "secret", "critical"]
+keywords = ["jwt_secret", "jwt-secret", "JWT_SECRET"]
+
+[[rules]]
+id = "voltguard-db-password"
+description = "Database password detected in VoltGuard config"
+regex = '''(?i)(postgres|mysql|redis)[_-]?password\s*[:=]\s*['"]?([^'"\s]{8,})['"]?'''
+tags = ["database", "password", "critical"]
+keywords = ["postgres_password", "mysql_password", "redis_password", "db_password"]
+
+[[rules]]
+id = "voltguard-encryption-key"
+description = "Encryption key detected"
+regex = '''(?i)encryption[_-]?key\s*[:=]\s*['"]?([a-fA-F0-9]{32,64})['"]?'''
+tags = ["encryption", "key", "critical"]
+keywords = ["encryption_key", "ENCRYPTION_KEY"]
+
+# =============================================================================
+# RÈGLES AWS - Amazon Web Services
+# =============================================================================
+
+[[rules]]
+id = "aws-access-key-id"
+description = "AWS Access Key ID"
+regex = '''(?i)aws[_-]?access[_-]?key[_-]?id\s*[:=]\s*['"]?(AKIA[0-9A-Z]{16})['"]?'''
+tags = ["aws", "access-key", "critical"]
+keywords = ["AKIA", "aws_access_key"]
+
+[[rules]]
+id = "aws-secret-access-key"
+description = "AWS Secret Access Key"
+regex = '''(?i)aws[_-]?secret[_-]?access[_-]?key\s*[:=]\s*['"]?([A-Za-z0-9+/]{40})['"]?'''
+tags = ["aws", "secret-key", "critical"]
+keywords = ["aws_secret"]
+
+[[rules]]
+id = "aws-session-token"
+description = "AWS Session Token"
+regex = '''(?i)aws[_-]?session[_-]?token\s*[:=]\s*['"]?([A-Za-z0-9+/=]{100,})['"]?'''
+tags = ["aws", "session-token", "high"]
+keywords = ["aws_session_token"]
+
+# =============================================================================
+# RÈGLES KUBERNETES & DOCKER
+# =============================================================================
+
+[[rules]]
+id = "kubernetes-service-account-token"
+description = "Kubernetes Service Account Token"
+regex = '''eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+'''
+tags = ["kubernetes", "token", "critical"]
+keywords = ["serviceaccount"]
+
+[[rules]]
+id = "docker-registry-password"
+description = "Docker Registry Password"
+regex = '''(?i)docker[_-]?password\s*[:=]\s*['"]?([^'"\s]{8,})['"]?'''
+tags = ["docker", "password", "high"]
+keywords = ["docker_password", "DOCKER_PASSWORD"]
+
+# =============================================================================
+# RÈGLES BASE DE DONNÉES
+# =============================================================================
+
+[[rules]]
+id = "postgresql-connection-string"
+description = "PostgreSQL Connection String with Password"
+regex = '''postgres(ql)?://[^:]+:([^@]+)@[^/]+/[^\s'"]+'''
+tags = ["database", "postgresql", "critical"]
+keywords = ["postgresql://", "postgres://"]
+
+[[rules]]
+id = "redis-connection-string"
+description = "Redis Connection String with Password"
+regex = '''redis://:[^@]+@[^/]+'''
+tags = ["database", "redis", "critical"]
+keywords = ["redis://"]
+
+# =============================================================================
+# RÈGLES GÉNÉRIQUES - Patterns communs
+# =============================================================================
+
+[[rules]]
+id = "generic-api-key"
+description = "Generic API Key"
+regex = '''(?i)api[_-]?key\s*[:=]\s*['"]?([a-zA-Z0-9_-]{20,64})['"]?'''
+tags = ["api-key", "generic", "high"]
+keywords = ["api_key", "apikey", "API_KEY"]
+
+[[rules]]
+id = "private-key-block"
+description = "Private Key Block"
+regex = '''-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----'''
+tags = ["private-key", "critical"]
+keywords = ["PRIVATE KEY"]
+
+# =============================================================================
+# RÈGLES OAUTH & TOKENS
+# =============================================================================
+
+[[rules]]
+id = "github-token"
+description = "GitHub Personal Access Token"
+regex = '''ghp_[a-zA-Z0-9]{36}'''
+tags = ["github", "token", "critical"]
+keywords = ["ghp_"]
+
+[[rules]]
+id = "slack-webhook"
+description = "Slack Webhook URL"
+regex = '''https://hooks\.slack\.com/services/T[a-zA-Z0-9_]+/B[a-zA-Z0-9_]+/[a-zA-Z0-9_]+'''
+tags = ["slack", "webhook", "high"]
+keywords = ["hooks.slack.com"]
+
+# =============================================================================
+# RÈGLES IOT (Spécifique VoltGuard)
+# =============================================================================
+
+[[rules]]
+id = "mqtt-credentials"
+description = "MQTT Broker Credentials"
+regex = '''(?i)mqtt[_-]?(user|password|token)\s*[:=]\s*['"]?([^'"\s]{4,})['"]?'''
+tags = ["iot", "mqtt", "high"]
+keywords = ["mqtt_user", "mqtt_password", "MQTT"]
+
+[[rules]]
+id = "scada-password"
+description = "SCADA System Password"
+regex = '''(?i)scada[_-]?password\s*[:=]\s*['"]?([^'"\s]{6,})['"]?'''
+tags = ["iot", "scada", "critical"]
+keywords = ["scada_password", "SCADA"]
+
+# =============================================================================
+# ALLOWLIST - Fichiers et patterns à ignorer
+# =============================================================================
+
+[allowlist]
+description = "Global allowlist - fichiers et patterns autorisés"
+
+paths = [
+    '''\.md$''',
+    '''docs/.*''',
+    '''examples/.*''',
+    '''\.example$''',
+    '''\.sample$''',
+    '''\.template$''',
+    '''test/.*''',
+    '''tests/.*''',
+    '''__tests__/.*''',
+    '''node_modules/.*''',
+    '''vendor/.*''',
+    '''\.git/.*''',
+    '''package-lock\.json$''',
+    '''yarn\.lock$''',
+    '''\.gitleaks\.toml$''',
+]
+
+regexes = [
+    '''CHANGE_ME.*''',
+    '''YOUR_.*_HERE''',
+    '''<.*>''',
+    '''placeholder''',
+    '''example''',
+    '''dummy''',
+    '''fake.*''',
+    '''mock.*''',
+    '''sample.*''',
+    '''LS0tLS1CRUdJTi.*''',
+]
+
+stopwords = [
+    "example",
+    "test",
+    "fake",
+    "mock",
+    "dummy",
+    "sample",
+    "placeholder",
+    "CHANGE_ME",
+    "YOUR_",
+]
+
+# =============================================================================
+# CONFIGURATION GLOBALE
+# =============================================================================
+
+[extend]
+useDefault = true

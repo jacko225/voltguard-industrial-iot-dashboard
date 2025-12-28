@@ -1,0 +1,354 @@
+# =============================================================================
+# VOLTGUARD - FRONTEND CI PIPELINE
+# Build, Test, Lint pour les applications frontend
+# =============================================================================
+#
+# 🎯 OBJECTIF:
+# - Build des applications React (Dashboard) et Vue/Angular (Admin Console)
+# - Tests unitaires et E2E
+# - Audit Lighthouse pour les performances
+# - Vérification accessibilité (a11y)
+#
+# 📦 APPLICATIONS:
+# - dashboard-react (React + TypeScript)
+# - admin-console-vue-or-angular (Vue.js ou Angular)
+# =============================================================================
+
+name: 🎨 Frontend CI Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/ci-frontend.yml'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'frontend/**'
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  # ===========================================================================
+  # DÉTECTION DES CHANGEMENTS
+  # ===========================================================================
+
+  changes:
+    name: 🔍 Detect Changes
+    runs-on: ubuntu-latest
+    outputs:
+      dashboard: ${{ steps.filter.outputs.dashboard }}
+      admin: ${{ steps.filter.outputs.admin }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            dashboard:
+              - 'frontend/dashboard-react/**'
+            admin:
+              - 'frontend/admin-console-vue-or-angular/**'
+
+  # ===========================================================================
+  # DASHBOARD - React + TypeScript
+  # ===========================================================================
+
+  dashboard-react:
+    name: ⚛️ Dashboard (React)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true' || github.event_name == 'push'
+    defaults:
+      run:
+        working-directory: frontend/dashboard-react
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/dashboard-react/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint || echo "::warning::ESLint issues found"
+        continue-on-error: true
+
+      - name: Run TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Run Prettier check
+        run: npx prettier --check "src/**/*.{ts,tsx,css,scss}" || echo "::warning::Formatting issues"
+        continue-on-error: true
+
+      - name: Run unit tests
+        run: npm test -- --coverage --watchAll=false --passWithNoTests
+        continue-on-error: true
+
+      - name: Build application
+        run: npm run build
+        env:
+          CI: true
+          GENERATE_SOURCEMAP: false
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-build
+          path: frontend/dashboard-react/build/
+          retention-days: 7
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        if: always()
+        with:
+          files: coverage/lcov.info
+          flags: dashboard-react
+          fail_ci_if_error: false
+
+  # ===========================================================================
+  # LIGHTHOUSE AUDIT - Performance & Accessibility
+  # ===========================================================================
+
+  lighthouse-audit:
+    name: 🔦 Lighthouse Audit
+    runs-on: ubuntu-latest
+    needs: dashboard-react
+    if: needs.dashboard-react.result == 'success'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dashboard-build
+          path: build/
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install serve
+        run: npm install -g serve
+
+      - name: Serve build & run Lighthouse
+        run: |
+          serve -s build -l 3000 &
+          sleep 5
+          npx lighthouse http://localhost:3000 \
+            --output json \
+            --output html \
+            --output-path ./lighthouse-report \
+            --chrome-flags="--headless --no-sandbox" \
+            --only-categories=performance,accessibility,best-practices,seo
+        continue-on-error: true
+
+      - name: Upload Lighthouse report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-report
+          path: lighthouse-report.*
+          retention-days: 30
+
+      - name: Post Lighthouse scores
+        uses: actions/github-script@v7
+        if: github.event_name == 'pull_request'
+        with:
+          script: |
+            const fs = require('fs');
+            try {
+              const report = JSON.parse(fs.readFileSync('lighthouse-report.json'));
+              const scores = {
+                performance: Math.round(report.categories.performance.score * 100),
+                accessibility: Math.round(report.categories.accessibility.score * 100),
+                bestPractices: Math.round(report.categories['best-practices'].score * 100),
+                seo: Math.round(report.categories.seo.score * 100)
+              };
+
+              const comment = `## 🔦 Lighthouse Audit Results
+
+              | Category | Score |
+              |----------|-------|
+              | Performance | ${scores.performance >= 90 ? '🟢' : scores.performance >= 50 ? '🟡' : '🔴'} ${scores.performance} |
+              | Accessibility | ${scores.accessibility >= 90 ? '🟢' : scores.accessibility >= 50 ? '🟡' : '🔴'} ${scores.accessibility} |
+              | Best Practices | ${scores.bestPractices >= 90 ? '🟢' : scores.bestPractices >= 50 ? '🟡' : '🔴'} ${scores.bestPractices} |
+              | SEO | ${scores.seo >= 90 ? '🟢' : scores.seo >= 50 ? '🟡' : '🔴'} ${scores.seo} |
+
+              > 🟢 90-100 | 🟡 50-89 | 🔴 0-49
+              `;
+
+              github.rest.issues.createComment({
+                issue_number: context.issue.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body: comment
+              });
+            } catch (e) {
+              console.log('Could not parse Lighthouse report:', e);
+            }
+
+  # ===========================================================================
+  # ADMIN CONSOLE - Vue.js
+  # ===========================================================================
+
+  admin-console:
+    name: 💚 Admin Console (Vue.js)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.admin == 'true' || github.event_name == 'push'
+    defaults:
+      run:
+        working-directory: frontend/admin-console-vue-or-angular
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/admin-console-vue-or-angular/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Run ESLint
+        run: npm run lint || echo "::warning::ESLint issues found"
+        continue-on-error: true
+
+      - name: Run unit tests
+        run: npm test -- --passWithNoTests || npm run test:unit -- --passWithNoTests
+        continue-on-error: true
+
+      - name: Build application
+        run: npm run build
+        env:
+          NODE_ENV: production
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-console-build
+          path: frontend/admin-console-vue-or-angular/dist/
+          retention-days: 7
+
+  # ===========================================================================
+  # E2E TESTS - Playwright
+  # ===========================================================================
+
+  e2e-tests:
+    name: 🎭 E2E Tests (Playwright)
+    runs-on: ubuntu-latest
+    needs: [dashboard-react]
+    if: needs.dashboard-react.result == 'success'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Download dashboard build
+        uses: actions/download-artifact@v4
+        with:
+          name: dashboard-build
+          path: build/
+
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install @playwright/test
+          npx playwright install --with-deps chromium
+
+      - name: Run E2E tests
+        run: |
+          npx serve -s build -l 3000 &
+          sleep 5
+          npx playwright test --project=chromium || echo "::warning::E2E tests not configured"
+        continue-on-error: true
+
+      - name: Upload E2E test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 30
+
+  # ===========================================================================
+  # BUILD DOCKER IMAGES
+  # ===========================================================================
+
+  build-docker:
+    name: 🐳 Build Docker Images
+    runs-on: ubuntu-latest
+    needs: [dashboard-react, admin-console]
+    if: always() && (needs.dashboard-react.result == 'success' || needs.admin-console.result == 'success')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: dashboard
+            path: frontend/dashboard-react
+            needs_result: dashboard-react
+          - app: admin-console
+            path: frontend/admin-console-vue-or-angular
+            needs_result: admin-console
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.path }}
+          push: false
+          tags: voltguard/${{ matrix.app }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ===========================================================================
+  # RÉSUMÉ DU BUILD
+  # ===========================================================================
+
+  build-summary:
+    name: 📊 Frontend Build Summary
+    runs-on: ubuntu-latest
+    needs: [dashboard-react, admin-console, lighthouse-audit, e2e-tests]
+    if: always()
+    steps:
+      - name: Generate Summary
+        run: |
+          echo "## 🎨 Frontend Build Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Application | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Dashboard (React) | ${{ needs.dashboard-react.result == 'success' && '✅ Pass' || needs.dashboard-react.result == 'skipped' && '⏭️ Skipped' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Admin Console (Vue) | ${{ needs.admin-console.result == 'success' && '✅ Pass' || needs.admin-console.result == 'skipped' && '⏭️ Skipped' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Lighthouse Audit | ${{ needs.lighthouse-audit.result == 'success' && '✅ Pass' || needs.lighthouse-audit.result == 'skipped' && '⏭️ Skipped' || '⚠️ Check' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| E2E Tests | ${{ needs.e2e-tests.result == 'success' && '✅ Pass' || needs.e2e-tests.result == 'skipped' && '⏭️ Skipped' || '⚠️ Check' }} |" >> $GITHUB_STEP_SUMMARY

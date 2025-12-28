@@ -1,0 +1,177 @@
+# =============================================================================
+# VOLTGUARD AUTH SERVICE - Configuration
+# =============================================================================
+#
+# Configuration Spring Boot pour le service d'authentification.
+# Les valeurs sensibles sont injectées via variables d'environnement.
+#
+# Profils disponibles:
+# - default: Configuration de développement local
+# - docker: Configuration pour conteneur Docker
+# - prod: Configuration de production
+# =============================================================================
+
+spring:
+  application:
+    name: voltguard-auth-service
+
+  # ==========================================================================
+  # DATABASE - PostgreSQL
+  # ==========================================================================
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/voltguard}
+    username: ${DATABASE_USERNAME:voltguard_admin}
+    password: ${DATABASE_PASSWORD:changeme}
+    driver-class-name: org.postgresql.Driver
+
+    # Connection pool (HikariCP)
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      idle-timeout: 300000
+      connection-timeout: 20000
+      max-lifetime: 1200000
+
+  # ==========================================================================
+  # JPA / HIBERNATE
+  # ==========================================================================
+  jpa:
+    hibernate:
+      ddl-auto: update  # En prod: validate (utiliser Flyway/Liquibase)
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+
+  # ==========================================================================
+  # JACKSON (JSON)
+  # ==========================================================================
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+
+# =============================================================================
+# SERVER
+# =============================================================================
+server:
+  port: ${SERVER_PORT:8081}
+  servlet:
+    context-path: /
+
+  # Compression des réponses
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/plain
+
+# =============================================================================
+# JWT CONFIGURATION
+# =============================================================================
+jwt:
+  # Clé secrète (minimum 256 bits / 32 caractères en Base64)
+  # IMPORTANT: Utiliser une vraie clé en production via variable d'environnement
+  secret: ${JWT_SECRET:dGhpc2lzYXZlcnlsb25nc2VjcmV0a2V5Zm9ydm9sdGd1YXJkYXV0aHNlcnZpY2U=}
+
+  # Durée de vie de l'access token (15 minutes = 900000 ms)
+  expiration: ${JWT_EXPIRATION:900000}
+
+  # Durée de vie du refresh token (7 jours = 604800000 ms)
+  refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000}
+
+# =============================================================================
+# ACTUATOR - Health checks & Metrics
+# =============================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    export:
+      prometheus:
+        enabled: true
+
+# =============================================================================
+# OPENAPI / SWAGGER
+# =============================================================================
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+    tagsSorter: alpha
+  info:
+    title: VoltGuard Auth API
+    description: API d'authentification pour la plateforme VoltGuard IoT
+    version: 1.0.0
+    contact:
+      name: VoltGuard Team
+      email: contact@voltguard.io
+
+# =============================================================================
+# LOGGING
+# =============================================================================
+logging:
+  level:
+    root: INFO
+    com.voltguard: DEBUG
+    org.springframework.security: INFO
+    org.hibernate.SQL: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+---
+# =============================================================================
+# PROFIL: docker
+# =============================================================================
+spring:
+  config:
+    activate:
+      on-profile: docker
+
+  datasource:
+    url: jdbc:postgresql://postgresql:5432/voltguard
+
+logging:
+  level:
+    root: INFO
+    com.voltguard: INFO
+
+---
+# =============================================================================
+# PROFIL: prod
+# =============================================================================
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+  datasource:
+    hikari:
+      maximum-pool-size: 20
+
+logging:
+  level:
+    root: WARN
+    com.voltguard: INFO
+    org.springframework.security: WARN

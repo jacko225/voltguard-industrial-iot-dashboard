@@ -1,0 +1,106 @@
+# ==========================================================
+# VOLTGUARD INFRASTRUCTURE - EXAMPLE CONFIGURATION
+# Copy this file to terraform.tfvars and customize values
+# ==========================================================
+#
+# IMPORTANT: Never commit terraform.tfvars to version control!
+# Add it to .gitignore
+#
+# Usage:
+#   cp terraform.tfvars.example terraform.tfvars
+#   # Edit terraform.tfvars with your values
+#   terraform plan
+#   terraform apply
+# ==========================================================
+
+# ----------------------------------------------------------
+# GENERAL CONFIGURATION
+# ----------------------------------------------------------
+
+project_name = "voltguard"
+environment  = "dev"        # Options: dev, staging, prod
+aws_region   = "eu-west-3"  # Paris - GDPR compliance
+
+# ----------------------------------------------------------
+# NETWORKING
+# ----------------------------------------------------------
+
+vpc_cidr = "10.0.0.0/16"
+
+# Restrict API access to your IPs (recommended for production)
+# Get your IP: curl ifconfig.me
+allowed_cidr_blocks = [
+  "0.0.0.0/0"  # WARNING: Open to all - restrict in production!
+  # "YOUR_IP/32",
+  # "OFFICE_CIDR/24",
+]
+
+# ----------------------------------------------------------
+# EKS CLUSTER
+# ----------------------------------------------------------
+
+kubernetes_version = "1.28"
+
+# Instance types (cost optimization)
+# Dev: t3.medium (~$30/month)
+# Prod: t3.large, m5.large (~$60-100/month)
+node_instance_types = ["t3.medium", "t3.large"]
+
+# Scaling configuration
+node_min_size     = 1  # Minimum nodes (cost savings)
+node_max_size     = 5  # Maximum for auto-scaling
+node_desired_size = 2  # Initial size
+
+# Additional IAM roles for cluster access
+# aws_auth_roles = [
+#   {
+#     rolearn  = "arn:aws:iam::ACCOUNT_ID:role/DevOpsRole"
+#     username = "devops"
+#     groups   = ["system:masters"]
+#   },
+#   {
+#     rolearn  = "arn:aws:iam::ACCOUNT_ID:role/DeveloperRole"
+#     username = "developer"
+#     groups   = ["system:developers"]
+#   }
+# ]
+
+# ----------------------------------------------------------
+# RDS POSTGRESQL
+# ----------------------------------------------------------
+
+# Instance class (cost optimization)
+# Dev: db.t3.micro (~$15/month) - Free tier eligible
+# Prod: db.t3.small, db.r5.large (~$25-150/month)
+db_instance_class = "db.t3.micro"
+
+# Storage configuration (GB)
+db_allocated_storage     = 20   # Initial
+db_max_allocated_storage = 100  # Auto-scaling max
+
+# ----------------------------------------------------------
+# ELASTICACHE REDIS
+# ----------------------------------------------------------
+
+# Node type (cost optimization)
+# Dev: cache.t3.micro (~$12/month)
+# Prod: cache.t3.small, cache.r5.large (~$25-100/month)
+redis_node_type = "cache.t3.micro"
+
+# ----------------------------------------------------------
+# MONITORING
+# ----------------------------------------------------------
+
+# SNS topic for CloudWatch alarms (optional)
+# Create an SNS topic first, then add ARN here
+# alarm_sns_topic_arn = "arn:aws:sns:eu-west-3:ACCOUNT_ID:voltguard-alerts"
+
+# ----------------------------------------------------------
+# ADDITIONAL TAGS
+# ----------------------------------------------------------
+
+additional_tags = {
+  Owner       = "DevOps Team"
+  CostCenter  = "Engineering"
+  Application = "VoltGuard IoT Platform"
+}

@@ -1,0 +1,298 @@
+# =============================================================================
+# VOLTGUARD - Docker Compose Orchestration
+# =============================================================================
+#
+# Orchestration locale de tous les microservices VoltGuard.
+#
+# ANALOGIE ÉLECTRICIEN:
+# Comme le schéma unifilaire complet d'une installation :
+# - Chaque service = un départ du tableau
+# - Les networks = les circuits (séparation des flux)
+# - Les volumes = les goulottes (données persistantes)
+# - Les healthchecks = les voyants de marche
+#
+# USAGE:
+#   docker-compose up -d          # Démarrer tous les services
+#   docker-compose logs -f        # Voir les logs
+#   docker-compose down           # Arrêter tout
+#   docker-compose ps             # État des services
+#
+# =============================================================================
+
+# =============================================================================
+# RÉSEAUX
+# =============================================================================
+# Séparation des flux comme dans une installation électrique :
+# - frontend : Réseau public (Dashboard)
+# - backend : Réseau interne (microservices)
+# - database : Réseau isolé (données sensibles)
+
+networks:
+  voltguard-frontend:
+    driver: bridge
+    name: voltguard-frontend
+  voltguard-backend:
+    driver: bridge
+    name: voltguard-backend
+  voltguard-database:
+    driver: bridge
+    internal: true  # Pas d'accès internet direct
+    name: voltguard-database
+
+# =============================================================================
+# VOLUMES
+# =============================================================================
+# Données persistantes (comme les goulottes pour les câbles)
+
+volumes:
+  postgres-data:
+    name: voltguard-postgres-data
+  redis-data:
+    name: voltguard-redis-data
+
+# =============================================================================
+# SERVICES
+# =============================================================================
+
+services:
+  # ===========================================================================
+  # BASE DE DONNÉES - PostgreSQL
+  # ===========================================================================
+  # Comme l'armoire de brassage : stockage centralisé des données
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: voltguard-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: voltguard
+      POSTGRES_USER: voltguard
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voltguard_secret_2024}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./dev-env/init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - voltguard-database
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voltguard -d voltguard"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # Sécurité : pas d'exposition externe en production
+    # ports:
+    #   - "5432:5432"
+
+  # ===========================================================================
+  # CACHE - Redis
+  # ===========================================================================
+  # Comme un condensateur : stockage temporaire haute performance
+
+  redis:
+    image: redis:7-alpine
+    container_name: voltguard-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-voltguard_redis_2024}
+    volumes:
+      - redis-data:/data
+    networks:
+      - voltguard-backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "--pass", "${REDIS_PASSWORD:-voltguard_redis_2024}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ===========================================================================
+  # SERVICE AUTH - Java Spring Boot
+  # ===========================================================================
+  # Comme le contrôle d'accès : gestion des identités et permissions
+
+  auth-service:
+    build:
+      context: ./backend/auth-java
+      dockerfile: Dockerfile
+    container_name: voltguard-auth
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/voltguard
+      SPRING_DATASOURCE_USERNAME: voltguard
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-voltguard_secret_2024}
+      JWT_EXPIRATION: 3600000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - voltguard-backend
+      - voltguard-database
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    # Pas d'exposition directe - passe par la gateway
+    # ports:
+    #   - "8081:8081"
+
+  # ===========================================================================
+  # SERVICE ANALYTICS - Python FastAPI
+  # ===========================================================================
+  # Comme l'analyseur de réseau : prédiction et détection d'anomalies
+
+  analytics-service:
+    build:
+      context: ./services/analytics-python
+      dockerfile: Dockerfile
+    container_name: voltguard-analytics
+    restart: unless-stopped
+    environment:
+      VOLTGUARD_HOST: 0.0.0.0
+      VOLTGUARD_PORT: 5000
+      VOLTGUARD_DEBUG: "false"
+      VOLTGUARD_LOG_LEVEL: INFO
+      VOLTGUARD_ANOMALY_THRESHOLD_STD: 2.5
+      VOLTGUARD_MAX_LOAD_THRESHOLD: 500
+    networks:
+      - voltguard-backend
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:5000/health').raise_for_status()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ===========================================================================
+  # SERVICE REPORTS - PHP
+  # ===========================================================================
+  # Comme le bureau d'études : génération de rapports et exports
+
+  reports-service:
+    build:
+      context: ./services/reports-php
+      dockerfile: Dockerfile
+    container_name: voltguard-reports
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: voltguard
+      DB_USERNAME: voltguard
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-voltguard_secret_2024}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - voltguard-backend
+      - voltguard-database
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8082/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    volumes:
+      - ./services/reports-php/storage:/app/storage
+
+  # ===========================================================================
+  # API GATEWAY - Node.js Express
+  # ===========================================================================
+  # Comme le TGBT : point d'entrée unique, distribution et protection
+
+  api-gateway:
+    build:
+      context: ./services/api-gateway
+      dockerfile: Dockerfile
+    container_name: voltguard-gateway
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 8080
+      JWT_SECRET: dGhpc2lzYXZlcnlsb25nc2VjcmV0a2V5Zm9ydm9sdGd1YXJkYXV0aHNlcnZpY2U=
+      CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+      AUTH_SERVICE_URL: http://auth-service:8081
+      ANALYTICS_SERVICE_URL: http://analytics-service:5000
+      REPORTS_SERVICE_URL: http://reports-service:8082
+      LOG_LEVEL: info
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      analytics-service:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    networks:
+      - voltguard-frontend
+      - voltguard-backend
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:8080/live', (r) => process.exit(r.statusCode === 200 ? 0 : 1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ===========================================================================
+  # DASHBOARD - React (Nginx)
+  # ===========================================================================
+  # Comme le pupitre de commande GTC : interface opérateur
+
+  dashboard:
+    build:
+      context: ./frontend/dashboard-react
+      dockerfile: Dockerfile
+    container_name: voltguard-dashboard
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8080
+    ports:
+      - "3000:80"
+    networks:
+      - voltguard-frontend
+    depends_on:
+      - api-gateway
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ===========================================================================
+  # MONITORING - Prometheus (Optionnel)
+  # ===========================================================================
+  # Comme le système de télé-relève : collecte des métriques
+
+  # prometheus:
+  #   image: prom/prometheus:v2.48.0
+  #   container_name: voltguard-prometheus
+  #   restart: unless-stopped
+  #   volumes:
+  #     - ./dev-env/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+  #   ports:
+  #     - "9090:9090"
+  #   networks:
+  #     - voltguard-backend
+  #   command:
+  #     - '--config.file=/etc/prometheus/prometheus.yml'
+  #     - '--storage.tsdb.path=/prometheus'
+
+  # ===========================================================================
+  # VISUALISATION - Grafana (Optionnel)
+  # ===========================================================================
+  # Comme le synoptique GTC : visualisation des données
+
+  # grafana:
+  #   image: grafana/grafana:10.2.2
+  #   container_name: voltguard-grafana
+  #   restart: unless-stopped
+  #   environment:
+  #     GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+  #   ports:
+  #     - "3001:3000"
+  #   networks:
+  #     - voltguard-backend
+  #   depends_on:
+  #     - prometheus

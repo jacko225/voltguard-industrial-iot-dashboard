@@ -1,0 +1,355 @@
+// =============================================================================
+// VOLTGUARD - SCSS MIXINS
+// =============================================================================
+//
+// Mixins réutilisables pour le Design System industriel.
+// Ces outils permettent de maintenir la cohérence visuelle.
+//
+// Analogie Électricien:
+// Les mixins sont comme des "modules préfabriqués" :
+// - On les branche où on veut
+// - Ils garantissent la conformité (comme un appareillage certifié NF)
+// - Modification centralisée = mise à jour globale
+//
+// =============================================================================
+
+@import 'variables';
+
+// =============================================================================
+// LAYOUT MIXINS
+// =============================================================================
+
+/// Centre un élément en flexbox
+@mixin flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/// Flexbox row avec alignement
+@mixin flex-row($justify: flex-start, $align: center) {
+  display: flex;
+  flex-direction: row;
+  justify-content: $justify;
+  align-items: $align;
+}
+
+/// Flexbox column avec alignement
+@mixin flex-column($justify: flex-start, $align: stretch) {
+  display: flex;
+  flex-direction: column;
+  justify-content: $justify;
+  align-items: $align;
+}
+
+/// Grid responsive
+@mixin grid-auto($min-width: 280px, $gap: $spacing-6) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax($min-width, 1fr));
+  gap: $gap;
+}
+
+// =============================================================================
+// INDUSTRIAL SHADOWS (Effet écran GTC encastré)
+// =============================================================================
+
+/// Ombre style "écran de contrôle encastré"
+/// L'inset donne l'effet de profondeur d'un afficheur intégré
+@mixin industrial-shadow {
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.5),
+    inset 0 1px 1px rgba(255, 255, 255, 0.05);
+}
+
+/// Ombre légère pour cartes
+@mixin card-shadow {
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.3),
+    0 2px 4px -2px rgba(0, 0, 0, 0.2);
+}
+
+/// Ombre au survol (effet "sélection")
+@mixin hover-shadow {
+  box-shadow:
+    0 10px 25px -5px rgba(0, 0, 0, 0.4),
+    0 8px 10px -6px rgba(0, 0, 0, 0.3);
+}
+
+// =============================================================================
+// LED GLOW EFFECTS (Voyants lumineux)
+// =============================================================================
+
+/// Effet LED verte (état nominal)
+@mixin led-glow-green {
+  box-shadow: 0 0 10px rgba($green-500, 0.6), 0 0 20px rgba($green-500, 0.3);
+}
+
+/// Effet LED orange (avertissement)
+@mixin led-glow-yellow {
+  box-shadow: 0 0 10px rgba($yellow-500, 0.6), 0 0 20px rgba($yellow-500, 0.3);
+}
+
+/// Effet LED rouge (défaut critique)
+@mixin led-glow-red {
+  box-shadow: 0 0 10px rgba($red-500, 0.6), 0 0 20px rgba($red-500, 0.3);
+}
+
+/// Effet LED bleue (information)
+@mixin led-glow-blue {
+  box-shadow: 0 0 10px rgba($blue-500, 0.6), 0 0 20px rgba($blue-500, 0.3);
+}
+
+// =============================================================================
+// CARD STYLES
+// =============================================================================
+
+/// Style de base pour une carte
+@mixin card-base {
+  background-color: $slate-800;
+  border: 1px solid $slate-700;
+  border-radius: $border-radius-xl;
+  @include card-shadow;
+}
+
+/// Carte interactive (avec hover)
+@mixin card-interactive {
+  @include card-base;
+  transition: transform $transition-base, box-shadow $transition-base, border-color $transition-base;
+
+  &:hover {
+    transform: translateY(-4px);
+    border-color: $blue-500;
+    @include hover-shadow;
+  }
+}
+
+/// Carte avec indicateur de statut (barre colorée en haut)
+@mixin card-status($color) {
+  @include card-base;
+  position: relative;
+  overflow: hidden;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: $color;
+  }
+}
+
+// =============================================================================
+// BUTTONS
+// =============================================================================
+
+/// Bouton de base
+@mixin button-base {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-2;
+  padding: $spacing-3 $spacing-6;
+  font-family: $font-family-base;
+  font-size: $font-size-base;
+  font-weight: $font-weight-semibold;
+  border-radius: $border-radius-lg;
+  cursor: pointer;
+  transition: all $transition-base;
+  border: none;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+/// Bouton primaire (action principale)
+@mixin button-primary {
+  @include button-base;
+  background: linear-gradient(135deg, $yellow-500, $orange-500);
+  color: $slate-900;
+
+  &:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba($yellow-500, 0.4);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+}
+
+/// Bouton secondaire (outline)
+@mixin button-secondary {
+  @include button-base;
+  background: transparent;
+  border: 1px solid $slate-600;
+  color: $slate-300;
+
+  &:hover:not(:disabled) {
+    background: $slate-700;
+    border-color: $slate-500;
+  }
+}
+
+/// Bouton danger
+@mixin button-danger {
+  @include button-base;
+  background: rgba($red-500, 0.15);
+  border: 1px solid $red-500;
+  color: $red-400;
+
+  &:hover:not(:disabled) {
+    background: rgba($red-500, 0.25);
+  }
+}
+
+// =============================================================================
+// INPUTS
+// =============================================================================
+
+/// Input de base
+@mixin input-base {
+  width: 100%;
+  padding: $spacing-3 $spacing-4;
+  background: $slate-900;
+  border: 1px solid $slate-700;
+  border-radius: $border-radius-lg;
+  color: $slate-100;
+  font-family: $font-family-base;
+  font-size: $font-size-base;
+  transition: border-color $transition-fast, box-shadow $transition-fast;
+
+  &::placeholder {
+    color: $slate-500;
+  }
+
+  &:focus {
+    outline: none;
+    border-color: $blue-500;
+    box-shadow: 0 0 0 3px rgba($blue-500, 0.2);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+/// Input avec erreur
+@mixin input-error {
+  border-color: $red-500;
+
+  &:focus {
+    box-shadow: 0 0 0 3px rgba($red-500, 0.2);
+  }
+}
+
+// =============================================================================
+// TYPOGRAPHY
+// =============================================================================
+
+/// Titre de section avec indicateur coloré
+@mixin section-title($color: $blue-500) {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+  color: $slate-100;
+  display: flex;
+  align-items: center;
+  gap: $spacing-3;
+
+  &::before {
+    content: '';
+    width: 4px;
+    height: 20px;
+    background: $color;
+    border-radius: 2px;
+  }
+}
+
+/// Texte monospace (valeurs numériques)
+@mixin mono-value {
+  font-family: $font-family-mono;
+  font-weight: $font-weight-medium;
+  letter-spacing: -0.02em;
+}
+
+// =============================================================================
+// RESPONSIVE
+// =============================================================================
+
+/// Media query pour mobile
+@mixin mobile {
+  @media (max-width: #{$breakpoint-md - 1px}) {
+    @content;
+  }
+}
+
+/// Media query pour tablet
+@mixin tablet {
+  @media (min-width: $breakpoint-md) and (max-width: #{$breakpoint-lg - 1px}) {
+    @content;
+  }
+}
+
+/// Media query pour desktop
+@mixin desktop {
+  @media (min-width: $breakpoint-lg) {
+    @content;
+  }
+}
+
+/// Media query pour large desktop
+@mixin desktop-xl {
+  @media (min-width: $breakpoint-xl) {
+    @content;
+  }
+}
+
+// =============================================================================
+// UTILITIES
+// =============================================================================
+
+/// Texte tronqué avec ellipsis
+@mixin text-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/// Scrollbar personnalisée
+@mixin custom-scrollbar {
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: $slate-800;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: $slate-600;
+    border-radius: $border-radius-full;
+
+    &:hover {
+      background: $slate-500;
+    }
+  }
+}
+
+/// Transition smooth (cubic-bezier)
+@mixin transition-smooth($properties: all) {
+  transition: $properties 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/// Overlay sombre (pour modals)
+@mixin overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba($slate-950, 0.8);
+  backdrop-filter: blur(4px);
+  z-index: $z-modal-backdrop;
+}

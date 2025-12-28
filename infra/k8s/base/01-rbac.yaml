@@ -1,0 +1,438 @@
+# =============================================================================
+# VOLTGUARD - RBAC CONFIGURATION (Role-Based Access Control)
+# Principe du moindre privilège - Chaque service n'a accès qu'à ce dont il a besoin
+# =============================================================================
+#
+# Analogie électricien:
+# - ServiceAccount = Badge d'accès d'un technicien
+# - Role = Niveau d'habilitation (B0, B1, B2, BR, BC...)
+# - RoleBinding = Attribution du niveau à un technicien spécifique
+#
+# Comme en électricité où un technicien B1 ne peut pas intervenir sur
+# de la haute tension, ici l'API Gateway ne peut pas accéder directement
+# aux secrets de la base de données.
+#
+# Hiérarchie des accès VoltGuard:
+# - api-gateway: Lecture configs, pas d'accès DB direct
+# - auth-service: Lecture/écriture secrets auth, accès DB credentials
+# - analytics: Lecture métriques, pas d'accès secrets sensibles
+# - reporting: Lecture configs, accès S3 credentials
+# =============================================================================
+
+---
+# =============================================================================
+# SERVICE ACCOUNTS - Identités des microservices
+# =============================================================================
+
+# API Gateway - Point d'entrée principal
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api-gateway-sa
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/name: api-gateway
+    app.kubernetes.io/component: gateway
+    app.kubernetes.io/part-of: voltguard-platform
+  annotations:
+    description: "Service account for API Gateway - Limited to config reading"
+    # Pour AWS IRSA (IAM Roles for Service Accounts)
+    # eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT:role/voltguard-api-gateway
+
+---
+# Auth Service - Gestion authentification (accès élevés)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: auth-service-sa
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/name: auth-service
+    app.kubernetes.io/component: authentication
+    app.kubernetes.io/part-of: voltguard-platform
+  annotations:
+    description: "Service account for Auth Service - Access to auth secrets"
+
+---
+# Analytics Service - Traitement des données
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: analytics-sa
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/name: analytics
+    app.kubernetes.io/component: analytics
+    app.kubernetes.io/part-of: voltguard-platform
+  annotations:
+    description: "Service account for Analytics - Read-only metrics access"
+
+---
+# Reporting Service - Génération de rapports
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reporting-sa
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/name: reporting
+    app.kubernetes.io/component: reporting
+    app.kubernetes.io/part-of: voltguard-platform
+  annotations:
+    description: "Service account for Reporting - S3 and read access"
+
+---
+# Frontend Dashboard - Accès minimal
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dashboard-sa
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/name: dashboard
+    app.kubernetes.io/component: frontend
+    app.kubernetes.io/part-of: voltguard-platform
+  annotations:
+    description: "Service account for Dashboard - Minimal access, config only"
+
+---
+# Database Service Account (namespace voltguard-data)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: postgres-sa
+  namespace: voltguard-data
+  labels:
+    app.kubernetes.io/name: postgresql
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: voltguard-platform
+  annotations:
+    description: "Service account for PostgreSQL - Full data layer access"
+
+---
+# =============================================================================
+# ROLES - Définition des permissions (par namespace)
+# =============================================================================
+
+# Role: Lecture seule des ConfigMaps (pour API Gateway, Frontend)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: configmap-reader
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+  # Pas d'accès aux secrets !
+
+---
+# Role: Accès aux secrets d'authentification (Auth Service uniquement)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: auth-secrets-manager
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+rules:
+  # Accès complet aux secrets d'auth
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["jwt-signing-key", "oauth-credentials", "session-secrets"]
+    verbs: ["get", "list", "watch"]
+  # Lecture des ConfigMaps
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+
+---
+# Role: Accès aux credentials de base de données (Auth Service)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: db-credentials-reader
+  namespace: voltguard-data
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["postgres-credentials", "redis-credentials"]
+    verbs: ["get"]
+  # Lecture des services pour discovery
+  - apiGroups: [""]
+    resources: ["services", "endpoints"]
+    verbs: ["get", "list"]
+
+---
+# Role: Accès lecture aux métriques (Analytics)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: metrics-reader
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+rules:
+  # Lecture des ConfigMaps de configuration
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+  # Lecture des pods pour service discovery
+  - apiGroups: [""]
+    resources: ["pods", "services"]
+    verbs: ["get", "list"]
+  # AUCUN accès aux secrets
+
+---
+# Role: Accès S3 et configs pour Reporting
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: reporting-access
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+rules:
+  # Accès au secret S3 uniquement
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["s3-credentials"]
+    verbs: ["get"]
+  # Lecture des ConfigMaps
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list"]
+
+---
+# Role: Gestion complète de la data layer (namespace voltguard-data)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: data-layer-admin
+  namespace: voltguard-data
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+rules:
+  # Accès complet aux secrets de ce namespace
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "watch", "create", "update"]
+  # Gestion des PVC
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list", "watch"]
+  # Gestion des ConfigMaps
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch", "create", "update"]
+
+---
+# =============================================================================
+# ROLE BINDINGS - Attribution des rôles aux Service Accounts
+# =============================================================================
+
+# API Gateway -> Lecture ConfigMaps seulement
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: api-gateway-configmap-binding
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+subjects:
+  - kind: ServiceAccount
+    name: api-gateway-sa
+    namespace: voltguard
+roleRef:
+  kind: Role
+  name: configmap-reader
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Dashboard -> Lecture ConfigMaps seulement (même niveau que Gateway)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dashboard-configmap-binding
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+subjects:
+  - kind: ServiceAccount
+    name: dashboard-sa
+    namespace: voltguard
+roleRef:
+  kind: Role
+  name: configmap-reader
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Auth Service -> Accès aux secrets d'authentification
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: auth-service-secrets-binding
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+subjects:
+  - kind: ServiceAccount
+    name: auth-service-sa
+    namespace: voltguard
+roleRef:
+  kind: Role
+  name: auth-secrets-manager
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Auth Service -> Accès aux credentials DB (cross-namespace)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: auth-service-db-credentials-binding
+  namespace: voltguard-data
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+subjects:
+  - kind: ServiceAccount
+    name: auth-service-sa
+    namespace: voltguard  # Note: Service account d'un autre namespace
+roleRef:
+  kind: Role
+  name: db-credentials-reader
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Analytics -> Lecture métriques et pods
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: analytics-metrics-binding
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+subjects:
+  - kind: ServiceAccount
+    name: analytics-sa
+    namespace: voltguard
+roleRef:
+  kind: Role
+  name: metrics-reader
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Analytics -> Accès DB credentials (lecture seule)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: analytics-db-binding
+  namespace: voltguard-data
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+subjects:
+  - kind: ServiceAccount
+    name: analytics-sa
+    namespace: voltguard
+roleRef:
+  kind: Role
+  name: db-credentials-reader
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Reporting -> Accès S3 et configs
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: reporting-access-binding
+  namespace: voltguard
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+subjects:
+  - kind: ServiceAccount
+    name: reporting-sa
+    namespace: voltguard
+roleRef:
+  kind: Role
+  name: reporting-access
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Reporting -> Accès DB credentials (lecture seule)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: reporting-db-binding
+  namespace: voltguard-data
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+subjects:
+  - kind: ServiceAccount
+    name: reporting-sa
+    namespace: voltguard
+roleRef:
+  kind: Role
+  name: db-credentials-reader
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# PostgreSQL -> Admin de la data layer
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: postgres-data-admin-binding
+  namespace: voltguard-data
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+subjects:
+  - kind: ServiceAccount
+    name: postgres-sa
+    namespace: voltguard-data
+roleRef:
+  kind: Role
+  name: data-layer-admin
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# =============================================================================
+# CLUSTER ROLES - Permissions cluster-wide (utilisées avec parcimonie)
+# =============================================================================
+
+# ClusterRole pour accéder aux métriques du cluster (Prometheus)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: voltguard-metrics-collector
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+rules:
+  # Lecture des métriques de tous les namespaces
+  - apiGroups: [""]
+    resources: ["nodes", "nodes/metrics", "nodes/proxy"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods", "services", "endpoints"]
+    verbs: ["get", "list", "watch"]
+  # Accès aux métriques custom
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list"]
+
+---
+# ClusterRole pour l'ingress controller (accès aux ingress de tous namespaces)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: voltguard-ingress-reader
+  labels:
+    app.kubernetes.io/part-of: voltguard-platform
+rules:
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "ingressclasses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["services", "endpoints", "secrets"]
+    verbs: ["get", "list", "watch"]

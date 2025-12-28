@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 800" width="1400" height="800">
+  <defs>
+    <linearGradient id="bgGradSec" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0a0a14;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#12121f;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="secureGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#00c853;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#00a844;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="warningGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#ff6b35;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#e65100;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="authGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#f89820;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#e76f00;stop-opacity:1" />
+    </linearGradient>
+    <filter id="shadowSec">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.4"/>
+    </filter>
+    <filter id="glowGreen">
+      <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <marker id="arrowSec" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#00d4ff"/>
+    </marker>
+    <marker id="arrowSecGreen" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#00c853"/>
+    </marker>
+    <marker id="arrowSecRed" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#ff1744"/>
+    </marker>
+    <marker id="arrowSecOrange" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#f89820"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1400" height="800" fill="url(#bgGradSec)"/>
+
+  <!-- Title -->
+  <text x="700" y="45" font-family="Arial, sans-serif" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle">Security Request Flow</text>
+  <text x="700" y="75" font-family="Arial, sans-serif" font-size="14" fill="#8888aa" text-anchor="middle">From User Request to Database - Secure by Design</text>
+
+  <!-- Step Numbers Circle Style -->
+  <!-- Step 1: User Request -->
+  <g filter="url(#shadowSec)">
+    <circle cx="100" cy="400" r="50" fill="#1a1a2e" stroke="#00d4ff" stroke-width="3"/>
+    <text x="100" y="390" font-family="Arial, sans-serif" font-size="14" fill="#00d4ff" text-anchor="middle" font-weight="bold">User</text>
+    <text x="100" y="410" font-family="Arial, sans-serif" font-size="11" fill="#8888aa" text-anchor="middle">Request</text>
+    <!-- User icon -->
+    <circle cx="100" cy="365" r="10" fill="#00d4ff" opacity="0.3"/>
+    <circle cx="100" cy="362" r="5" fill="#00d4ff"/>
+  </g>
+
+  <!-- Step number 1 -->
+  <circle cx="100" cy="320" r="18" fill="#00d4ff" filter="url(#glowGreen)"/>
+  <text x="100" y="326" font-family="Arial, sans-serif" font-size="14" fill="#1a1a2e" text-anchor="middle" font-weight="bold">1</text>
+
+  <!-- Arrow 1->2 -->
+  <line x1="150" y1="400" x2="220" y2="400" stroke="#00d4ff" stroke-width="3" marker-end="url(#arrowSec)"/>
+  <text x="185" y="385" font-family="Arial, sans-serif" font-size="10" fill="#00d4ff" text-anchor="middle">HTTPS</text>
+
+  <!-- Step 2: WAF / Rate Limiter -->
+  <g filter="url(#shadowSec)">
+    <rect x="230" y="330" width="140" height="140" rx="12" fill="#1e1e35" stroke="#ff6b35" stroke-width="3"/>
+    <rect x="230" y="330" width="140" height="30" rx="12" fill="url(#warningGrad)"/>
+    <rect x="230" y="350" width="140" height="10" fill="url(#warningGrad)"/>
+    <text x="300" y="355" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="bold">FIREWALL</text>
+    <text x="300" y="400" font-family="Arial, sans-serif" font-size="13" fill="#ff6b35" text-anchor="middle" font-weight="bold">WAF</text>
+    <text x="300" y="420" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Rate Limiting</text>
+    <text x="300" y="440" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">DDoS Protection</text>
+    <text x="300" y="460" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">IP Filtering</text>
+  </g>
+
+  <!-- Step number 2 -->
+  <circle cx="300" cy="305" r="18" fill="#ff6b35" filter="url(#glowGreen)"/>
+  <text x="300" y="311" font-family="Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="bold">2</text>
+
+  <!-- Blocked request indicator -->
+  <g>
+    <line x1="300" y1="470" x2="300" y2="520" stroke="#ff1744" stroke-width="2" stroke-dasharray="5,3"/>
+    <rect x="250" y="520" width="100" height="40" rx="6" fill="#ff174420" stroke="#ff1744" stroke-width="1"/>
+    <text x="300" y="545" font-family="Arial, sans-serif" font-size="11" fill="#ff1744" text-anchor="middle" font-weight="bold">BLOCKED</text>
+  </g>
+
+  <!-- Arrow 2->3 -->
+  <line x1="370" y1="400" x2="440" y2="400" stroke="#00c853" stroke-width="3" marker-end="url(#arrowSecGreen)"/>
+  <text x="405" y="385" font-family="Arial, sans-serif" font-size="9" fill="#00c853" text-anchor="middle">Allowed</text>
+
+  <!-- Step 3: API Gateway -->
+  <g filter="url(#shadowSec)">
+    <rect x="450" y="310" width="160" height="180" rx="12" fill="#1e1e35" stroke="#68a063" stroke-width="3"/>
+    <rect x="450" y="310" width="160" height="30" rx="12" fill="#68a063"/>
+    <rect x="450" y="330" width="160" height="10" fill="#68a063"/>
+    <text x="530" y="335" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="bold">NODE.JS</text>
+    <text x="530" y="375" font-family="Arial, sans-serif" font-size="14" fill="#68a063" text-anchor="middle" font-weight="bold">API Gateway</text>
+    <text x="530" y="405" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Input Validation</text>
+    <text x="530" y="425" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Request Sanitization</text>
+    <text x="530" y="445" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">JWT Extraction</text>
+    <text x="530" y="465" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Request Logging</text>
+  </g>
+
+  <!-- Step number 3 -->
+  <circle cx="530" cy="285" r="18" fill="#68a063" filter="url(#glowGreen)"/>
+  <text x="530" y="291" font-family="Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="bold">3</text>
+
+  <!-- Arrow 3->4 (to Auth) -->
+  <path d="M610,360 Q680,360 680,280" fill="none" stroke="#f89820" stroke-width="3" marker-end="url(#arrowSecOrange)"/>
+  <text x="660" y="330" font-family="Arial, sans-serif" font-size="9" fill="#f89820">Verify Token</text>
+
+  <!-- Step 4: Auth Service -->
+  <g filter="url(#shadowSec)">
+    <rect x="650" y="120" width="180" height="160" rx="12" fill="#1e1e35" stroke="url(#authGrad)" stroke-width="3"/>
+    <rect x="650" y="120" width="180" height="35" rx="12" fill="url(#authGrad)"/>
+    <rect x="650" y="145" width="180" height="10" fill="url(#authGrad)"/>
+    <text x="740" y="148" font-family="Arial, sans-serif" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="bold">SPRING BOOT</text>
+    <text x="740" y="190" font-family="Arial, sans-serif" font-size="15" fill="#f89820" text-anchor="middle" font-weight="bold">Auth & RBAC</text>
+    <!-- Security features -->
+    <text x="740" y="220" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">JWT Validation</text>
+    <text x="740" y="240" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Permission Check</text>
+    <text x="740" y="260" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Session Management</text>
+  </g>
+
+  <!-- Step number 4 -->
+  <circle cx="740" cy="95" r="18" fill="#f89820" filter="url(#glowGreen)"/>
+  <text x="740" y="101" font-family="Arial, sans-serif" font-size="14" fill="#1a1a2e" text-anchor="middle" font-weight="bold">4</text>
+
+  <!-- Auth response back -->
+  <path d="M680,280 Q660,320 610,370" fill="none" stroke="#00c853" stroke-width="2" stroke-dasharray="5,3"/>
+  <text x="620" y="310" font-family="Arial, sans-serif" font-size="8" fill="#00c853">Authorized</text>
+
+  <!-- Unauthorized path -->
+  <g>
+    <path d="M830,200 L900,200" fill="none" stroke="#ff1744" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrowSecRed)"/>
+    <rect x="910" y="180" width="80" height="40" rx="6" fill="#ff174420" stroke="#ff1744" stroke-width="1"/>
+    <text x="950" y="205" font-family="Arial, sans-serif" font-size="10" fill="#ff1744" text-anchor="middle" font-weight="bold">401/403</text>
+  </g>
+
+  <!-- Arrow 3->5 -->
+  <line x1="610" y1="420" x2="700" y2="420" stroke="#00c853" stroke-width="3" marker-end="url(#arrowSecGreen)"/>
+  <text x="655" y="405" font-family="Arial, sans-serif" font-size="9" fill="#00c853" text-anchor="middle">Authorized</text>
+
+  <!-- Step 5: NetworkPolicy Zone -->
+  <g filter="url(#shadowSec)">
+    <rect x="710" y="340" width="280" height="200" rx="12" fill="#326ce510" stroke="#326ce5" stroke-width="2" stroke-dasharray="8,4"/>
+    <text x="850" y="370" font-family="Arial, sans-serif" font-size="12" fill="#326ce5" text-anchor="middle" font-weight="bold">K8s NetworkPolicy Zone</text>
+
+    <!-- Internal Service -->
+    <rect x="730" y="390" width="120" height="80" rx="8" fill="#1e1e35" stroke="#4b8bbe" stroke-width="2"/>
+    <text x="790" y="420" font-family="Arial, sans-serif" font-size="11" fill="#4b8bbe" text-anchor="middle" font-weight="bold">Analytics</text>
+    <text x="790" y="440" font-family="Arial, sans-serif" font-size="9" fill="#8888aa" text-anchor="middle">Python Service</text>
+    <text x="790" y="455" font-family="Arial, sans-serif" font-size="8" fill="#8888aa" text-anchor="middle">Pod-to-Pod TLS</text>
+
+    <!-- Reporting Service -->
+    <rect x="860" y="450" width="120" height="70" rx="8" fill="#1e1e35" stroke="#8993be" stroke-width="2"/>
+    <text x="920" y="480" font-family="Arial, sans-serif" font-size="11" fill="#8993be" text-anchor="middle" font-weight="bold">Reporting</text>
+    <text x="920" y="500" font-family="Arial, sans-serif" font-size="9" fill="#8888aa" text-anchor="middle">PHP Service</text>
+  </g>
+
+  <!-- Step number 5 -->
+  <circle cx="850" cy="320" r="18" fill="#326ce5" filter="url(#glowGreen)"/>
+  <text x="850" y="326" font-family="Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="bold">5</text>
+
+  <!-- Arrow 5->6 -->
+  <line x1="990" y1="430" x2="1060" y2="430" stroke="#00c853" stroke-width="3" marker-end="url(#arrowSecGreen)"/>
+
+  <!-- Step 6: Database Layer -->
+  <g filter="url(#shadowSec)">
+    <rect x="1070" y="320" width="200" height="220" rx="12" fill="#1e1e35" stroke="#00c853" stroke-width="3"/>
+    <rect x="1070" y="320" width="200" height="30" rx="12" fill="url(#secureGrad)"/>
+    <rect x="1070" y="340" width="200" height="10" fill="url(#secureGrad)"/>
+    <text x="1170" y="345" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="bold">DATA LAYER</text>
+
+    <!-- Database icon -->
+    <ellipse cx="1170" cy="400" rx="50" ry="20" fill="#336791" stroke="#4a90c2" stroke-width="2"/>
+    <rect x="1120" y="400" width="100" height="40" fill="#336791"/>
+    <ellipse cx="1170" cy="440" rx="50" ry="20" fill="#336791" stroke="#4a90c2" stroke-width="2"/>
+    <text x="1170" y="425" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="bold">PostgreSQL</text>
+
+    <!-- Security features -->
+    <text x="1170" y="480" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Encryption at Rest</text>
+    <text x="1170" y="500" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Row-Level Security</text>
+    <text x="1170" y="520" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Audit Logging</text>
+  </g>
+
+  <!-- Step number 6 -->
+  <circle cx="1170" cy="295" r="18" fill="#00c853" filter="url(#glowGreen)"/>
+  <text x="1170" y="301" font-family="Arial, sans-serif" font-size="14" fill="#1a1a2e" text-anchor="middle" font-weight="bold">6</text>
+
+  <!-- Response path back -->
+  <path d="M1070,480 Q950,550 530,490" fill="none" stroke="#00d4ff" stroke-width="2" stroke-dasharray="8,4"/>
+  <path d="M530,490 Q300,520 150,400" fill="none" stroke="#00d4ff" stroke-width="2" stroke-dasharray="8,4" marker-end="url(#arrowSec)"/>
+  <text x="700" y="560" font-family="Arial, sans-serif" font-size="10" fill="#00d4ff" text-anchor="middle">Encrypted Response</text>
+
+  <!-- Security Layers Legend -->
+  <rect x="100" y="620" width="600" height="140" rx="12" fill="#1a1a2e" stroke="#2a2a45" stroke-width="1"/>
+  <text x="130" y="655" font-family="Arial, sans-serif" font-size="14" fill="#ffffff" font-weight="bold">Security Layers Applied:</text>
+
+  <!-- Layer indicators -->
+  <rect x="130" y="675" width="12" height="12" rx="2" fill="#ff6b35"/>
+  <text x="150" y="686" font-family="Arial, sans-serif" font-size="11" fill="#8888aa">L1: WAF + Rate Limiting + DDoS Protection</text>
+
+  <rect x="130" y="700" width="12" height="12" rx="2" fill="#68a063"/>
+  <text x="150" y="711" font-family="Arial, sans-serif" font-size="11" fill="#8888aa">L2: Input Validation + Sanitization + XSS Prevention</text>
+
+  <rect x="130" y="725" width="12" height="12" rx="2" fill="#f89820"/>
+  <text x="150" y="736" font-family="Arial, sans-serif" font-size="11" fill="#8888aa">L3: JWT Auth + RBAC + Permission Verification</text>
+
+  <rect x="430" y="675" width="12" height="12" rx="2" fill="#326ce5"/>
+  <text x="450" y="686" font-family="Arial, sans-serif" font-size="11" fill="#8888aa">L4: K8s NetworkPolicies + mTLS</text>
+
+  <rect x="430" y="700" width="12" height="12" rx="2" fill="#00c853"/>
+  <text x="450" y="711" font-family="Arial, sans-serif" font-size="11" fill="#8888aa">L5: Encryption at Rest + RLS + Audit</text>
+
+  <!-- STRIDE Badge -->
+  <g filter="url(#shadowSec)">
+    <rect x="750" y="620" width="200" height="140" rx="12" fill="#1e1e35" stroke="#00d4ff" stroke-width="2"/>
+    <text x="850" y="655" font-family="Arial, sans-serif" font-size="13" fill="#00d4ff" text-anchor="middle" font-weight="bold">STRIDE Threat Model</text>
+    <text x="850" y="680" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Spoofing: JWT + MFA</text>
+    <text x="850" y="698" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Tampering: TLS + Signatures</text>
+    <text x="850" y="716" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Repudiation: Audit Logs</text>
+    <text x="850" y="734" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">Info Disclosure: Encryption</text>
+    <text x="850" y="752" font-family="Arial, sans-serif" font-size="10" fill="#8888aa" text-anchor="middle">DoS: Rate Limit + Quotas</text>
+  </g>
+
+  <!-- Compliance Badge -->
+  <g filter="url(#shadowSec)">
+    <rect x="1000" y="620" width="160" height="140" rx="12" fill="#1e1e35" stroke="#00c853" stroke-width="2"/>
+    <text x="1080" y="655" font-family="Arial, sans-serif" font-size="13" fill="#00c853" text-anchor="middle" font-weight="bold">Compliance</text>
+    <text x="1080" y="690" font-family="Arial, sans-serif" font-size="11" fill="#8888aa" text-anchor="middle">OWASP Top 10</text>
+    <text x="1080" y="715" font-family="Arial, sans-serif" font-size="11" fill="#8888aa" text-anchor="middle">GDPR Ready</text>
+    <text x="1080" y="740" font-family="Arial, sans-serif" font-size="11" fill="#8888aa" text-anchor="middle">SOC2 Aligned</text>
+  </g>
+
+  <!-- TLS indicators on connections -->
+  <g>
+    <rect x="175" y="388" width="30" height="16" rx="3" fill="#00c853"/>
+    <text x="190" y="400" font-family="Arial, sans-serif" font-size="8" fill="#1a1a2e" text-anchor="middle" font-weight="bold">TLS</text>
+  </g>
+</svg>

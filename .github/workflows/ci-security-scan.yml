@@ -1,0 +1,336 @@
+# =============================================================================
+# VOLTGUARD - SECURITY PIPELINE (SecDevOps)
+# Pipeline de sécurité intégrée au cycle de développement
+# =============================================================================
+#
+# 🛡️ PHILOSOPHIE DEVSECOPS:
+# La sécurité n'est pas une étape finale, c'est un filtre CONTINU.
+# Chaque commit est scanné AVANT de pouvoir être mergé.
+#
+# 🔌 ANALOGIE ÉLECTRICIEN:
+# C'est comme un contrôle Consuel avant mise sous tension.
+# On vérifie l'installation AVANT de brancher, pas après l'incendie.
+#
+# 📋 SCANS EFFECTUÉS:
+# 1. Gitleaks    - Détection de secrets dans le code
+# 2. Trivy FS    - Vulnérabilités dans les dépendances
+# 3. Trivy IaC   - Misconfigurations Terraform/K8s
+# 4. Semgrep     - SAST (Static Application Security Testing)
+# 5. OWASP       - Dependency Check
+# =============================================================================
+
+name: 🛡️ VoltGuard Security Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  # Scan hebdomadaire même sans changements
+  schedule:
+    - cron: '0 6 * * 1'  # Tous les lundis à 6h UTC
+
+# Permissions minimales (Principle of Least Privilege)
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+
+env:
+  # Seuils de sévérité
+  TRIVY_SEVERITY: "CRITICAL,HIGH"
+  SEMGREP_RULES: "p/security-audit p/owasp-top-ten p/nodejs p/java p/python"
+
+jobs:
+  # ===========================================================================
+  # JOB 1: DÉTECTION DE SECRETS (Gitleaks)
+  # ===========================================================================
+  # Vérifie qu'aucune clé API, mot de passe ou token n'est committé.
+  # CRITIQUE: Ce job DOIT passer avant tout autre.
+  # ===========================================================================
+
+  secret-detection:
+    name: 🔐 Secret Detection
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Historique complet pour scanner tous les commits
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_COMMENTS: true
+
+      - name: Upload Gitleaks Report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-report
+          path: gitleaks-report.json
+          retention-days: 30
+
+  # ===========================================================================
+  # JOB 2: SCAN DES DÉPENDANCES (Trivy + OWASP)
+  # ===========================================================================
+  # Analyse les fichiers package.json, pom.xml, requirements.txt, composer.json
+  # pour détecter les CVE connues dans les dépendances.
+  # ===========================================================================
+
+  dependency-scan:
+    name: 📦 Dependency Vulnerability Scan
+    runs-on: ubuntu-latest
+    needs: secret-detection
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - name: api-gateway-node
+            path: backend/api-gateway-node
+            type: nodejs
+          - name: auth-rbac-java
+            path: backend/auth-rbac-java
+            type: java
+          - name: analytics-python
+            path: backend/analytics-python
+            type: python
+          - name: reporting-php
+            path: backend/reporting-php
+            type: php
+          - name: dashboard-react
+            path: frontend/dashboard-react
+            type: nodejs
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: ${{ matrix.service.path }}
+          ignore-unfixed: true
+          format: 'sarif'
+          output: 'trivy-${{ matrix.service.name }}.sarif'
+          severity: ${{ env.TRIVY_SEVERITY }}
+          exit-code: '1'  # Fail on HIGH/CRITICAL
+
+      - name: Upload Trivy scan results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-${{ matrix.service.name }}.sarif'
+          category: 'trivy-${{ matrix.service.name }}'
+
+  # ===========================================================================
+  # JOB 3: SAST - ANALYSE STATIQUE DU CODE (Semgrep)
+  # ===========================================================================
+  # Détecte les vulnérabilités dans le code source:
+  # - Injections SQL/NoSQL
+  # - XSS
+  # - SSRF
+  # - Crypto faible
+  # - etc.
+  # ===========================================================================
+
+  sast-scan:
+    name: 🔍 SAST Analysis (Semgrep)
+    runs-on: ubuntu-latest
+    needs: secret-detection
+    container:
+      image: returntocorp/semgrep
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep SAST
+        run: |
+          semgrep ci \
+            --config "p/security-audit" \
+            --config "p/owasp-top-ten" \
+            --config "p/nodejs" \
+            --config "p/java" \
+            --config "p/python" \
+            --config "p/php" \
+            --sarif --output semgrep-results.sarif \
+            --error \
+            --verbose
+        env:
+          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+
+      - name: Upload Semgrep results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: semgrep-results.sarif
+          category: semgrep
+
+  # ===========================================================================
+  # JOB 4: SCAN INFRASTRUCTURE AS CODE (Trivy + Checkov)
+  # ===========================================================================
+  # Vérifie que Terraform et Kubernetes manifests suivent les best practices:
+  # - Pas de secrets en clair
+  # - Encryption activée
+  # - Network policies présentes
+  # - RBAC configuré
+  # ===========================================================================
+
+  iac-scan:
+    name: 🏗️ Infrastructure Security Scan
+    runs-on: ubuntu-latest
+    needs: secret-detection
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Scan Terraform avec Trivy
+      - name: Scan Terraform with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'config'
+          scan-ref: 'infra/terraform'
+          format: 'sarif'
+          output: 'trivy-terraform.sarif'
+          severity: ${{ env.TRIVY_SEVERITY }}
+          exit-code: '1'
+
+      # Scan Kubernetes manifests avec Trivy
+      - name: Scan Kubernetes manifests with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'config'
+          scan-ref: 'infra/k8s'
+          format: 'sarif'
+          output: 'trivy-k8s.sarif'
+          severity: ${{ env.TRIVY_SEVERITY }}
+          exit-code: '1'
+
+      # Checkov pour validation supplémentaire
+      - name: Run Checkov
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: infra/
+          framework: terraform,kubernetes
+          output_format: sarif
+          output_file_path: checkov-results.sarif
+          soft_fail: false
+          skip_check: CKV_K8S_21  # Skip specific checks if needed
+
+      - name: Upload IaC scan results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: trivy-terraform.sarif
+          category: terraform
+
+      - name: Upload K8s scan results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: trivy-k8s.sarif
+          category: kubernetes
+
+  # ===========================================================================
+  # JOB 5: SCAN DES IMAGES DOCKER (Trivy Image)
+  # ===========================================================================
+  # Analyse les images Docker pour:
+  # - Vulnérabilités dans l'OS de base
+  # - Packages système obsolètes
+  # - Misconfigurations (root user, etc.)
+  # ===========================================================================
+
+  container-scan:
+    name: 🐳 Container Image Scan
+    runs-on: ubuntu-latest
+    needs: [dependency-scan, sast-scan]
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - name: api-gateway
+            path: backend/api-gateway-node
+          - name: auth-service
+            path: backend/auth-rbac-java
+          - name: analytics
+            path: backend/analytics-python
+          - name: reporting
+            path: backend/reporting-php
+          - name: dashboard
+            path: frontend/dashboard-react
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image for scanning
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.service.path }}
+          push: false
+          load: true
+          tags: voltguard/${{ matrix.service.name }}:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan Docker image with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'voltguard/${{ matrix.service.name }}:scan'
+          format: 'sarif'
+          output: 'trivy-image-${{ matrix.service.name }}.sarif'
+          severity: ${{ env.TRIVY_SEVERITY }}
+          exit-code: '1'
+          ignore-unfixed: true
+
+      - name: Upload container scan results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-image-${{ matrix.service.name }}.sarif'
+          category: 'container-${{ matrix.service.name }}'
+
+  # ===========================================================================
+  # JOB 6: RAPPORT DE SÉCURITÉ CONSOLIDÉ
+  # ===========================================================================
+
+  security-report:
+    name: 📊 Security Report
+    runs-on: ubuntu-latest
+    needs: [secret-detection, dependency-scan, sast-scan, iac-scan, container-scan]
+    if: always()
+    steps:
+      - name: Security Summary
+        run: |
+          echo "## 🛡️ VoltGuard Security Scan Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Check | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Secret Detection | ${{ needs.secret-detection.result == 'success' && '✅ Pass' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Dependency Scan | ${{ needs.dependency-scan.result == 'success' && '✅ Pass' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| SAST Analysis | ${{ needs.sast-scan.result == 'success' && '✅ Pass' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| IaC Security | ${{ needs.iac-scan.result == 'success' && '✅ Pass' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Container Scan | ${{ needs.container-scan.result == 'success' && '✅ Pass' || '❌ Fail' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 📝 Notes" >> $GITHUB_STEP_SUMMARY
+          echo "- All security checks must pass before merge" >> $GITHUB_STEP_SUMMARY
+          echo "- Results uploaded to GitHub Security tab" >> $GITHUB_STEP_SUMMARY
+          echo "- Weekly scheduled scans run every Monday at 6 AM UTC" >> $GITHUB_STEP_SUMMARY
+
+      - name: Fail if any security check failed
+        if: |
+          needs.secret-detection.result != 'success' ||
+          needs.dependency-scan.result != 'success' ||
+          needs.sast-scan.result != 'success' ||
+          needs.iac-scan.result != 'success' ||
+          needs.container-scan.result != 'success'
+        run: |
+          echo "❌ Security checks failed. Please review the findings."
+          exit 1

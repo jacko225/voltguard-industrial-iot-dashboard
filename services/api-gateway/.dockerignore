@@ -1,0 +1,53 @@
+# =============================================================================
+# VOLTGUARD API GATEWAY - Docker Ignore
+# =============================================================================
+
+# Node modules (seront installés dans le build)
+node_modules/
+
+# Build artifacts locaux
+dist/
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+logs/
+
+# Tests
+*.test.ts
+*.spec.ts
+__tests__/
+coverage/
+.nyc_output/
+
+# Environment (secrets!)
+.env
+.env.*
+*.local
+
+# Documentation
+*.md
+docs/
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+.docker/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Misc
+*.tgz
+*.tar.gz

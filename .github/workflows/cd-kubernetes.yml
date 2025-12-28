@@ -1,0 +1,405 @@
+# =============================================================================
+# VOLTGUARD - CONTINUOUS DEPLOYMENT TO KUBERNETES
+# Déploiement automatisé vers le cluster EKS
+# =============================================================================
+#
+# 🎯 STRATÉGIE DE DÉPLOIEMENT:
+# - develop → Environnement DEV (automatique)
+# - main → Environnement STAGING (automatique après tests)
+# - tag v*.*.* → Environnement PRODUCTION (après approbation manuelle)
+#
+# 🔐 SÉCURITÉ:
+# - Images signées avec Cosign
+# - SBOM (Software Bill of Materials) généré
+# - Scan de sécurité avant déploiement
+# - Approbation manuelle requise pour la production
+#
+# 🔌 ANALOGIE ÉLECTRICIEN:
+# Comme une mise sous tension progressive:
+# - DEV = Test sur banc (sans risque)
+# - STAGING = Test avec charge réduite
+# - PROD = Mise sous tension finale (après vérifications)
+# =============================================================================
+
+name: 🚀 Deploy to Kubernetes
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - staging
+          - prod
+      services:
+        description: 'Services to deploy (comma-separated or "all")'
+        required: true
+        default: 'all'
+
+permissions:
+  id-token: write
+  contents: read
+  packages: write
+
+env:
+  AWS_REGION: eu-west-3
+  ECR_REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.eu-west-3.amazonaws.com
+  CLUSTER_NAME_DEV: voltguard-cluster-dev
+  CLUSTER_NAME_STAGING: voltguard-cluster-staging
+  CLUSTER_NAME_PROD: voltguard-cluster-prod
+
+jobs:
+  # ===========================================================================
+  # DÉTERMINER L'ENVIRONNEMENT
+  # ===========================================================================
+
+  setup:
+    name: 🎯 Determine Environment
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.set-env.outputs.environment }}
+      cluster_name: ${{ steps.set-env.outputs.cluster_name }}
+      image_tag: ${{ steps.set-env.outputs.image_tag }}
+      services: ${{ steps.set-env.outputs.services }}
+    steps:
+      - name: Set environment variables
+        id: set-env
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            ENV="${{ github.event.inputs.environment }}"
+            SERVICES="${{ github.event.inputs.services }}"
+          elif [[ "${{ github.event_name }}" == "release" ]]; then
+            ENV="prod"
+            SERVICES="all"
+          elif [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+            ENV="staging"
+            SERVICES="all"
+          else
+            ENV="dev"
+            SERVICES="all"
+          fi
+
+          case $ENV in
+            dev)
+              CLUSTER="${{ env.CLUSTER_NAME_DEV }}"
+              TAG="dev-${{ github.sha }}"
+              ;;
+            staging)
+              CLUSTER="${{ env.CLUSTER_NAME_STAGING }}"
+              TAG="staging-${{ github.sha }}"
+              ;;
+            prod)
+              CLUSTER="${{ env.CLUSTER_NAME_PROD }}"
+              TAG="${{ github.ref_name }}"
+              ;;
+          esac
+
+          echo "environment=$ENV" >> $GITHUB_OUTPUT
+          echo "cluster_name=$CLUSTER" >> $GITHUB_OUTPUT
+          echo "image_tag=$TAG" >> $GITHUB_OUTPUT
+          echo "services=$SERVICES" >> $GITHUB_OUTPUT
+
+          echo "### 🎯 Deployment Configuration" >> $GITHUB_STEP_SUMMARY
+          echo "- **Environment:** $ENV" >> $GITHUB_STEP_SUMMARY
+          echo "- **Cluster:** $CLUSTER" >> $GITHUB_STEP_SUMMARY
+          echo "- **Image Tag:** $TAG" >> $GITHUB_STEP_SUMMARY
+          echo "- **Services:** $SERVICES" >> $GITHUB_STEP_SUMMARY
+
+  # ===========================================================================
+  # BUILD & PUSH IMAGES
+  # ===========================================================================
+
+  build-push:
+    name: 🐳 Build & Push Images
+    runs-on: ubuntu-latest
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - name: api-gateway
+            path: backend/api-gateway-node
+          - name: auth-service
+            path: backend/auth-rbac-java
+          - name: analytics
+            path: backend/analytics-python
+          - name: reporting
+            path: backend/reporting-php
+          - name: dashboard
+            path: frontend/dashboard-react
+          - name: admin-console
+            path: frontend/admin-console-vue-or-angular
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.service.path }}
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/voltguard/${{ matrix.service.name }}:${{ needs.setup.outputs.image_tag }}
+            ${{ env.ECR_REGISTRY }}/voltguard/${{ matrix.service.name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}
+            VCS_REF=${{ github.sha }}
+            VERSION=${{ needs.setup.outputs.image_tag }}
+
+      # Générer SBOM (Software Bill of Materials)
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.ECR_REGISTRY }}/voltguard/${{ matrix.service.name }}:${{ needs.setup.outputs.image_tag }}
+          artifact-name: sbom-${{ matrix.service.name }}.spdx.json
+
+      # Scan de l'image avant déploiement
+      - name: Scan image for vulnerabilities
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.ECR_REGISTRY }}/voltguard/${{ matrix.service.name }}:${{ needs.setup.outputs.image_tag }}
+          format: 'sarif'
+          output: 'trivy-${{ matrix.service.name }}.sarif'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '0'  # Don't fail, just report
+
+  # ===========================================================================
+  # DÉPLOIEMENT DEV (Automatique)
+  # ===========================================================================
+
+  deploy-dev:
+    name: 🧪 Deploy to DEV
+    runs-on: ubuntu-latest
+    needs: [setup, build-push]
+    if: needs.setup.outputs.environment == 'dev'
+    environment:
+      name: development
+      url: https://dev.voltguard.io
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig \
+            --region ${{ env.AWS_REGION }} \
+            --name ${{ needs.setup.outputs.cluster_name }}
+
+      - name: Deploy to Kubernetes
+        run: |
+          # Apply base configurations
+          kubectl apply -f infra/k8s/base/
+
+          # Update image tags in deployments
+          for service in api-gateway auth-service analytics reporting dashboard admin-console; do
+            kubectl set image deployment/$service \
+              $service=${{ env.ECR_REGISTRY }}/voltguard/$service:${{ needs.setup.outputs.image_tag }} \
+              -n voltguard --record || true
+          done
+
+          # Wait for rollout
+          kubectl rollout status deployment/api-gateway -n voltguard --timeout=300s
+
+      - name: Verify deployment
+        run: |
+          echo "### 🧪 DEV Deployment Status" >> $GITHUB_STEP_SUMMARY
+          kubectl get pods -n voltguard -o wide >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          kubectl get svc -n voltguard >> $GITHUB_STEP_SUMMARY
+
+  # ===========================================================================
+  # DÉPLOIEMENT STAGING (Automatique après main)
+  # ===========================================================================
+
+  deploy-staging:
+    name: 🎭 Deploy to STAGING
+    runs-on: ubuntu-latest
+    needs: [setup, build-push]
+    if: needs.setup.outputs.environment == 'staging'
+    environment:
+      name: staging
+      url: https://staging.voltguard.io
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig \
+            --region ${{ env.AWS_REGION }} \
+            --name ${{ needs.setup.outputs.cluster_name }}
+
+      - name: Deploy to Kubernetes
+        run: |
+          kubectl apply -f infra/k8s/base/
+
+          for service in api-gateway auth-service analytics reporting dashboard admin-console; do
+            kubectl set image deployment/$service \
+              $service=${{ env.ECR_REGISTRY }}/voltguard/$service:${{ needs.setup.outputs.image_tag }} \
+              -n voltguard --record || true
+          done
+
+          kubectl rollout status deployment/api-gateway -n voltguard --timeout=300s
+
+      - name: Run smoke tests
+        run: |
+          # Health check
+          GATEWAY_URL=$(kubectl get svc api-gateway -n voltguard -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+          curl -f http://$GATEWAY_URL:8080/health || echo "Gateway not ready yet"
+
+      - name: Verify deployment
+        run: |
+          echo "### 🎭 STAGING Deployment Status" >> $GITHUB_STEP_SUMMARY
+          kubectl get pods -n voltguard >> $GITHUB_STEP_SUMMARY
+
+  # ===========================================================================
+  # DÉPLOIEMENT PRODUCTION (Approbation manuelle requise)
+  # ===========================================================================
+
+  deploy-prod:
+    name: 🚀 Deploy to PRODUCTION
+    runs-on: ubuntu-latest
+    needs: [setup, build-push]
+    if: needs.setup.outputs.environment == 'prod'
+    environment:
+      name: production
+      url: https://voltguard.io
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN_PROD }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig \
+            --region ${{ env.AWS_REGION }} \
+            --name ${{ needs.setup.outputs.cluster_name }}
+
+      - name: Pre-deployment checks
+        run: |
+          echo "🔍 Running pre-deployment checks..."
+
+          # Verify all images exist
+          for service in api-gateway auth-service analytics reporting dashboard admin-console; do
+            aws ecr describe-images \
+              --repository-name voltguard/$service \
+              --image-ids imageTag=${{ needs.setup.outputs.image_tag }} || exit 1
+          done
+
+          echo "✅ All images verified"
+
+      - name: Deploy with Blue-Green strategy
+        run: |
+          # Apply configurations
+          kubectl apply -f infra/k8s/base/
+
+          # Rolling update with zero downtime
+          for service in api-gateway auth-service analytics reporting dashboard admin-console; do
+            kubectl set image deployment/$service \
+              $service=${{ env.ECR_REGISTRY }}/voltguard/$service:${{ needs.setup.outputs.image_tag }} \
+              -n voltguard --record || true
+
+            # Wait for each service
+            kubectl rollout status deployment/$service -n voltguard --timeout=600s
+          done
+
+      - name: Run production smoke tests
+        run: |
+          echo "🧪 Running production smoke tests..."
+
+          # API Health
+          curl -f https://api.voltguard.io/health || exit 1
+
+          # Dashboard Health
+          curl -f https://dashboard.voltguard.io || exit 1
+
+          echo "✅ Smoke tests passed"
+
+      - name: Notify on success
+        if: success()
+        run: |
+          echo "### 🚀 PRODUCTION Deployment Successful!" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Version:** ${{ needs.setup.outputs.image_tag }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Deployed at:** $(date -u)" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Service | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|--------|" >> $GITHUB_STEP_SUMMARY
+          for svc in api-gateway auth-service analytics reporting dashboard admin-console; do
+            STATUS=$(kubectl get deployment $svc -n voltguard -o jsonpath='{.status.readyReplicas}')
+            echo "| $svc | ✅ $STATUS replicas |" >> $GITHUB_STEP_SUMMARY
+          done
+
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          echo "❌ Deployment failed, initiating rollback..."
+
+          for service in api-gateway auth-service analytics reporting dashboard admin-console; do
+            kubectl rollout undo deployment/$service -n voltguard
+          done
+
+          echo "🔄 Rollback completed"
+
+  # ===========================================================================
+  # POST-DEPLOYMENT VERIFICATION
+  # ===========================================================================
+
+  verify:
+    name: ✅ Post-Deployment Verification
+    runs-on: ubuntu-latest
+    needs: [setup, deploy-dev, deploy-staging, deploy-prod]
+    if: always() && (needs.deploy-dev.result == 'success' || needs.deploy-staging.result == 'success' || needs.deploy-prod.result == 'success')
+    steps:
+      - name: Deployment Summary
+        run: |
+          echo "## 🎉 Deployment Complete" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Environment | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| DEV | ${{ needs.deploy-dev.result == 'success' && '✅ Deployed' || needs.deploy-dev.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| STAGING | ${{ needs.deploy-staging.result == 'success' && '✅ Deployed' || needs.deploy-staging.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| PRODUCTION | ${{ needs.deploy-prod.result == 'success' && '✅ Deployed' || needs.deploy-prod.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY

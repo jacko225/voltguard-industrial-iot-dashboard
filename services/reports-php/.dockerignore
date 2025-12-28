@@ -1,0 +1,49 @@
+# =============================================================================
+# VOLTGUARD REPORTS - Docker Ignore
+# =============================================================================
+
+# Vendor (sera installé dans le build)
+vendor/
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Tests
+tests/
+phpunit.xml*
+.phpunit.*
+
+# Documentation
+*.md
+docs/
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+.docker/
+
+# Environment
+.env
+.env.*
+
+# Logs et fichiers temporaires
+*.log
+storage/logs/*
+storage/reports/*
+!storage/logs/.gitkeep
+!storage/reports/.gitkeep
+
+# Cache
+.cache/
+
+# OS
+.DS_Store
+Thumbs.db

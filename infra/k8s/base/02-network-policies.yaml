@@ -1,0 +1,694 @@
+# =============================================================================
+# VOLTGUARD SECURITY - NETWORK POLICIES
+# Micro-segmentation Zero Trust - Le cœur de la sécurité Kubernetes
+# =============================================================================
+#
+# 🔌 ANALOGIE ÉLECTRICIEN (pour entretien technique):
+# ══════════════════════════════════════════════════
+# Dans un tableau électrique, on ne connecte jamais tous les circuits sur un
+# seul disjoncteur. On SEGMENTE pour éviter qu'une défaillance sur une prise
+# n'éteigne tout l'immeuble.
+#
+# Ici c'est pareil:
+# - NetworkPolicy = Disjoncteur différentiel sélectif
+# - Default Deny = Coupure générale (tout est OFF par défaut)
+# - Allow rules = On réarme circuit par circuit uniquement ce qui est nécessaire
+#
+# Si la Gateway Node.js est compromise, l'attaquant NE PEUT PAS accéder
+# directement à PostgreSQL car seul le service Java a le "disjoncteur" autorisé.
+#
+# 🛡️ PRINCIPES APPLIQUÉS:
+# ═══════════════════════
+# 1. ZERO TRUST: Rien ne passe si ce n'est pas explicitement autorisé
+# 2. LEAST PRIVILEGE: Chaque service n'accède qu'à ce dont il a strictement besoin
+# 3. DEFENSE IN DEPTH: Multiples couches de protection
+# 4. SEGMENTATION: Isolation des flux comme des circuits électriques séparés
+#
+# 📊 MATRICE DE COMMUNICATION:
+# ════════════════════════════
+# ┌──────────────┬─────────┬─────────┬───────────┬──────────┬──────────────┐
+# │ SOURCE       │ Gateway │  Auth   │ Analytics │ Reports  │ PostgreSQL   │
+# ├──────────────┼─────────┼─────────┼───────────┼──────────┼──────────────┤
+# │ Internet     │   ✅*   │   ❌    │    ❌     │    ❌    │     ❌       │
+# │ Frontend     │   ✅    │   ❌    │    ❌     │    ❌    │     ❌       │
+# │ Gateway      │    -    │   ✅    │    ✅     │    ✅    │     ❌       │
+# │ Auth         │   ❌    │    -    │    ❌     │    ❌    │     ✅       │
+# │ Analytics    │   ❌    │   ❌    │     -     │    ❌    │     ✅       │
+# │ Reports      │   ❌    │   ❌    │    ❌     │     -    │     ✅       │
+# └──────────────┴─────────┴─────────┴───────────┴──────────┴──────────────┘
+# * Via Ingress Controller uniquement
+#
+# ⚠️ RÈGLE CRITIQUE: Le Frontend NE PEUT JAMAIS accéder à la DB directement!
+# =============================================================================
+
+---
+# =============================================================================
+# ÉTAPE 1: DEFAULT DENY ALL - LA COUPURE GÉNÉRALE
+# =============================================================================
+# Comme quand on coupe le disjoncteur général avant d'intervenir sur un tableau.
+# TOUT le trafic est bloqué. On réarmera circuit par circuit.
+# =============================================================================
+
+# Default Deny INGRESS - Namespace voltguard
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "foundation"
+    security.voltguard.io/policy: "zero-trust"
+  annotations:
+    description: |
+      ZERO TRUST: Bloquer TOUT le trafic entrant par défaut.
+      Analogie: Disjoncteur général en position OFF.
+      Chaque service doit explicitement autoriser ses sources.
+spec:
+  podSelector: {}  # ⚠️ S'applique à TOUS les pods du namespace
+  policyTypes:
+    - Ingress
+  # Pas de règles ingress = TOUT est bloqué
+
+---
+# Default Deny EGRESS - Namespace voltguard
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "foundation"
+    security.voltguard.io/policy: "zero-trust"
+  annotations:
+    description: |
+      ZERO TRUST: Bloquer TOUT le trafic sortant par défaut.
+      Empêche l'exfiltration de données si un pod est compromis.
+      Analogie: Chaque circuit a son propre disjoncteur de sortie.
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  # Pas de règles egress = TOUT est bloqué
+
+---
+# Default Deny ALL - Namespace voltguard-data (DATA LAYER CRITIQUE)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: voltguard-data
+  labels:
+    security.voltguard.io/type: "foundation"
+    security.voltguard.io/policy: "zero-trust"
+    security.voltguard.io/sensitivity: "critical"
+  annotations:
+    description: |
+      🔒 ISOLATION MAXIMALE de la couche données.
+      La base de données est le "coffre-fort" du système.
+      Analogie: Armoire électrique sous clé, accès restreint aux habilités.
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  # RIEN ne passe sans autorisation explicite
+
+---
+# =============================================================================
+# ÉTAPE 2: ALLOW DNS - SERVICE ESSENTIEL
+# =============================================================================
+# Le DNS est comme le "tableau de répartition" qui permet aux services
+# de se trouver. Sans DNS, rien ne fonctionne.
+# =============================================================================
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "infrastructure"
+  annotations:
+    description: "Autoriser la résolution DNS (kube-dns/CoreDNS)"
+spec:
+  podSelector: {}  # Tous les pods ont besoin du DNS
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+        - podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: voltguard-data
+  labels:
+    security.voltguard.io/type: "infrastructure"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+
+---
+# =============================================================================
+# ÉTAPE 3: FLUX AUTORISÉS - ON RÉARME CIRCUIT PAR CIRCUIT
+# =============================================================================
+# Maintenant que tout est bloqué, on autorise UNIQUEMENT les flux nécessaires.
+# C'est le principe du "Need to Know" / "Need to Access".
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 3.1 INGRESS CONTROLLER → API GATEWAY
+# -----------------------------------------------------------------------------
+# Le seul point d'entrée depuis Internet. Comme l'arrivée EDF qui passe
+# par le disjoncteur de branchement avant d'alimenter le reste.
+# -----------------------------------------------------------------------------
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-gateway
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "ingress"
+    app.kubernetes.io/component: api-gateway
+  annotations:
+    description: |
+      Seul l'Ingress Controller peut accéder à l'API Gateway.
+      C'est le SEUL point d'entrée depuis l'extérieur.
+      Analogie: Le disjoncteur de branchement 500mA en tête d'installation.
+spec:
+  podSelector:
+    matchLabels:
+      app: api-gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    # Depuis Ingress Controller (nginx-ingress)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8081  # WebSocket
+
+---
+# -----------------------------------------------------------------------------
+# 3.2 FRONTEND → API GATEWAY (et RIEN d'autre!)
+# -----------------------------------------------------------------------------
+# ⚠️ CRITIQUE: Le Frontend ne communique JAMAIS directement avec la DB!
+# Comme un appareil de classe II qui ne touche pas la terre directement.
+# -----------------------------------------------------------------------------
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend-egress-gateway-only
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "application"
+    security.voltguard.io/rule: "critical"
+    app.kubernetes.io/component: frontend
+  annotations:
+    description: |
+      ⚠️ RÈGLE CRITIQUE DE SÉCURITÉ ⚠️
+      Le Frontend (React/Vue) peut UNIQUEMENT parler à l'API Gateway.
+      IL NE PEUT PAS accéder à la base de données!
+
+      Pourquoi? Si le frontend est compromis (XSS, etc.), l'attaquant
+      ne peut pas exfiltrer directement les données de la DB.
+
+      Analogie: Un appareil de classe II (double isolation) ne touche
+      jamais la terre directement, il passe par une isolation.
+spec:
+  podSelector:
+    matchLabels:
+      app: dashboard  # ou app: admin-console
+  policyTypes:
+    - Egress
+  egress:
+    # UNIQUEMENT vers API Gateway - port 8080
+    - to:
+        - podSelector:
+            matchLabels:
+              app: api-gateway
+      ports:
+        - protocol: TCP
+          port: 8080
+    # ❌ PAS d'accès au namespace voltguard-data!
+    # ❌ PAS d'accès direct à PostgreSQL!
+    # ❌ PAS d'accès direct à Redis!
+
+---
+# -----------------------------------------------------------------------------
+# 3.3 API GATEWAY → SERVICES MÉTIER (Auth, Analytics, Reports)
+# -----------------------------------------------------------------------------
+# La Gateway distribue les requêtes aux services backend.
+# Comme un tableau divisionnaire qui alimente plusieurs circuits.
+# MAIS elle n'accède PAS directement à la DB!
+# -----------------------------------------------------------------------------
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway-to-backend-services
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "application"
+    app.kubernetes.io/component: api-gateway
+  annotations:
+    description: |
+      La Gateway peut communiquer avec les services métier.
+      Elle NE PEUT PAS accéder directement à la base de données.
+
+      Analogie: Le tableau divisionnaire alimente les circuits mais
+      ne touche pas directement l'arrivée EDF.
+spec:
+  podSelector:
+    matchLabels:
+      app: api-gateway
+  policyTypes:
+    - Egress
+  egress:
+    # Vers Auth Service (Java Spring Boot)
+    - to:
+        - podSelector:
+            matchLabels:
+              app: auth-service
+      ports:
+        - protocol: TCP
+          port: 8081
+    # Vers Analytics Service (Python)
+    - to:
+        - podSelector:
+            matchLabels:
+              app: analytics
+      ports:
+        - protocol: TCP
+          port: 8082
+    # Vers Reporting Service (PHP)
+    - to:
+        - podSelector:
+            matchLabels:
+              app: reporting
+      ports:
+        - protocol: TCP
+          port: 8083
+    # Vers Redis (cache/sessions) - namespace data
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard-data
+          podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - protocol: TCP
+          port: 6379
+    # ❌ PAS d'accès à PostgreSQL depuis la Gateway!
+
+---
+# Autoriser les services backend à recevoir du trafic de la Gateway
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-ingress-from-gateway
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "application"
+  annotations:
+    description: "Les services métier acceptent le trafic de la Gateway uniquement"
+spec:
+  podSelector:
+    matchLabels:
+      role: backend  # Auth, Analytics, Reports ont ce label
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-gateway
+      ports:
+        - protocol: TCP
+          port: 8081
+        - protocol: TCP
+          port: 8082
+        - protocol: TCP
+          port: 8083
+
+---
+# -----------------------------------------------------------------------------
+# 3.4 SERVICES BACKEND → POSTGRESQL (Le flux critique!)
+# -----------------------------------------------------------------------------
+# 🔐 SEULS les services backend autorisés peuvent accéder à la DB.
+# C'est LE point de contrôle le plus important.
+#
+# Analogie: Seuls les techniciens habilités BR/B2 peuvent intervenir
+# sur les circuits de puissance. Un stagiaire B0 ne peut pas.
+# -----------------------------------------------------------------------------
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgresql-ingress-from-backend
+  namespace: voltguard-data
+  labels:
+    security.voltguard.io/type: "data-access"
+    security.voltguard.io/sensitivity: "critical"
+    app.kubernetes.io/component: database
+  annotations:
+    description: |
+      🔐 RÈGLE CRITIQUE - ACCÈS À LA BASE DE DONNÉES
+
+      SEULS les services suivants peuvent accéder à PostgreSQL:
+      - auth-service (Java) : Vérification des credentials
+      - analytics (Python) : Lecture des métriques
+      - reporting (PHP) : Génération des rapports
+
+      INTERDITS:
+      ❌ api-gateway - Doit passer par les services backend
+      ❌ dashboard - Ne touche JAMAIS la DB directement
+      ❌ admin-console - Idem
+      ❌ Tout autre pod
+
+      Analogie électricien:
+      C'est comme l'habilitation électrique:
+      - BR (Auth) : Peut intervenir sur le tableau
+      - B1 (Analytics) : Peut lire les compteurs
+      - B0 (Frontend) : Interdit d'accès à l'armoire
+spec:
+  podSelector:
+    matchLabels:
+      app: postgresql
+  policyTypes:
+    - Ingress
+  ingress:
+    # ✅ Auth Service (Java) - Gestion des utilisateurs
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard
+          podSelector:
+            matchLabels:
+              app: auth-service
+      ports:
+        - protocol: TCP
+          port: 5432
+    # ✅ Analytics Service (Python) - Lecture des métriques
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard
+          podSelector:
+            matchLabels:
+              app: analytics
+      ports:
+        - protocol: TCP
+          port: 5432
+    # ✅ Reporting Service (PHP) - Génération des rapports
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard
+          podSelector:
+            matchLabels:
+              app: reporting
+      ports:
+        - protocol: TCP
+          port: 5432
+    # ❌ api-gateway n'est PAS dans cette liste
+    # ❌ dashboard n'est PAS dans cette liste
+    # ❌ Tout autre service est BLOQUÉ par default-deny
+
+---
+# -----------------------------------------------------------------------------
+# 3.5 REDIS - Cache et Sessions
+# -----------------------------------------------------------------------------
+# Redis est moins critique que PostgreSQL mais reste sensible.
+# Accès autorisé pour: Gateway (cache), Auth (sessions), Analytics (pub/sub)
+# -----------------------------------------------------------------------------
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-ingress-allowed
+  namespace: voltguard-data
+  labels:
+    security.voltguard.io/type: "data-access"
+    app.kubernetes.io/component: cache
+  annotations:
+    description: |
+      Redis: Cache, sessions, pub/sub
+      Moins critique que PostgreSQL mais accès contrôlé.
+spec:
+  podSelector:
+    matchLabels:
+      app: redis
+  policyTypes:
+    - Ingress
+  ingress:
+    # API Gateway - Cache des réponses
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard
+          podSelector:
+            matchLabels:
+              app: api-gateway
+      ports:
+        - protocol: TCP
+          port: 6379
+    # Auth Service - Stockage des sessions
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard
+          podSelector:
+            matchLabels:
+              app: auth-service
+      ports:
+        - protocol: TCP
+          port: 6379
+    # Analytics - Pub/Sub pour événements temps réel
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard
+          podSelector:
+            matchLabels:
+              app: analytics
+      ports:
+        - protocol: TCP
+          port: 6379
+
+---
+# -----------------------------------------------------------------------------
+# 3.6 EGRESS DES SERVICES BACKEND VERS DATA LAYER
+# -----------------------------------------------------------------------------
+# Les services backend doivent pouvoir SORTIR vers la couche data.
+# -----------------------------------------------------------------------------
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: auth-service-egress
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "application"
+    app.kubernetes.io/component: auth-service
+spec:
+  podSelector:
+    matchLabels:
+      app: auth-service
+  policyTypes:
+    - Egress
+  egress:
+    # Vers PostgreSQL
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard-data
+          podSelector:
+            matchLabels:
+              app: postgresql
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Vers Redis
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard-data
+          podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - protocol: TCP
+          port: 6379
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: analytics-egress
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "application"
+    app.kubernetes.io/component: analytics
+spec:
+  podSelector:
+    matchLabels:
+      app: analytics
+  policyTypes:
+    - Egress
+  egress:
+    # Vers PostgreSQL (lecture métriques)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard-data
+          podSelector:
+            matchLabels:
+              app: postgresql
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Vers Redis (pub/sub)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard-data
+          podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - protocol: TCP
+          port: 6379
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: reporting-egress
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "application"
+    app.kubernetes.io/component: reporting
+spec:
+  podSelector:
+    matchLabels:
+      app: reporting
+  policyTypes:
+    - Egress
+  egress:
+    # Vers PostgreSQL (lecture données pour rapports)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard-data
+          podSelector:
+            matchLabels:
+              app: postgresql
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Vers S3 (stockage des PDF générés) - HTTPS externe
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+
+---
+# =============================================================================
+# ÉTAPE 4: MONITORING (Prometheus peut scraper les métriques)
+# =============================================================================
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-scraping
+  namespace: voltguard
+  labels:
+    security.voltguard.io/type: "monitoring"
+spec:
+  podSelector:
+    matchLabels:
+      metrics: enabled
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: voltguard-monitoring
+          podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - protocol: TCP
+          port: 9090
+
+---
+# =============================================================================
+# 📋 RÉSUMÉ POUR ENTRETIEN TECHNIQUE
+# =============================================================================
+#
+# Question: "Pourquoi avez-vous configuré Kubernetes ainsi?"
+#
+# Réponse structurée:
+#
+# 1. ANALOGIE ÉLECTRICIEN:
+#    "Dans mon ancien métier d'électricien, on ne connecte jamais tous les
+#    circuits sur un seul disjoncteur. On segmente pour éviter qu'une
+#    défaillance ne se propage. Ici, si ma Gateway Node.js est compromise,
+#    l'attaquant NE PEUT PAS accéder directement à PostgreSQL car seul
+#    le service Java a le 'disjoncteur' autorisé vers la DB."
+#
+# 2. ZERO TRUST:
+#    "J'ai appliqué une stratégie Default Deny. RIEN ne passe si ce n'est
+#    pas explicitement autorisé. C'est la base de la sécurité 'Secure by
+#    Design' que j'ai apprise en option cyber."
+#
+# 3. RÉDUCTION DE LA SURFACE D'ATTAQUE:
+#    "En limitant les flux au port 5432 uniquement pour les pods backend
+#    autorisés, je rends le mouvement latéral quasi impossible. Un attaquant
+#    qui compromet le frontend est bloqué - il ne peut rien atteindre."
+#
+# 4. DEFENSE IN DEPTH:
+#    "Même si une couche est compromise, les autres protègent. C'est comme
+#    avoir un disjoncteur différentiel 30mA PAR circuit, pas juste en tête."
+#
+# =============================================================================
