@@ -261,38 +261,52 @@ services:
       retries: 3
 
   # ===========================================================================
+  # ADMIN CONSOLE - React (Nginx)
+  # ===========================================================================
+  admin-console:
+    build:
+      context: ./frontend/admin-console
+      dockerfile: Dockerfile
+    container_name: voltguard-admin-console
+    restart: unless-stopped
+    ports:
+      - "3002:80"
+    networks:
+      - voltguard-frontend
+
+  # ===========================================================================
   # MONITORING - Prometheus (Optionnel)
   # ===========================================================================
   # Comme le système de télé-relève : collecte des métriques
 
-  # prometheus:
-  #   image: prom/prometheus:v2.48.0
-  #   container_name: voltguard-prometheus
-  #   restart: unless-stopped
-  #   volumes:
-  #     - ./dev-env/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-  #   ports:
-  #     - "9090:9090"
-  #   networks:
-  #     - voltguard-backend
-  #   command:
-  #     - '--config.file=/etc/prometheus/prometheus.yml'
-  #     - '--storage.tsdb.path=/prometheus'
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: voltguard-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./dev-env/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - voltguard-backend
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
 
   # ===========================================================================
   # VISUALISATION - Grafana (Optionnel)
   # ===========================================================================
   # Comme le synoptique GTC : visualisation des données
 
-  # grafana:
-  #   image: grafana/grafana:10.2.2
-  #   container_name: voltguard-grafana
-  #   restart: unless-stopped
-  #   environment:
-  #     GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
-  #   ports:
-  #     - "3001:3000"
-  #   networks:
-  #     - voltguard-backend
-  #   depends_on:
-  #     - prometheus
+  grafana:
+    image: grafana/grafana:10.2.2
+    container_name: voltguard-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    ports:
+      - "3001:3000"
+    networks:
+      - voltguard-backend
+    depends_on:
+      - prometheus
